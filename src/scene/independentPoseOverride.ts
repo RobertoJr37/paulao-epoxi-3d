@@ -5,25 +5,28 @@ import {
   type UniversalContextCalibrationEntry,
 } from './devCalibration';
 
-const TORSO_PROFILE_LEFT_YAW_DEG = 22.0;
+const TORSO_PROFILE_LEFT_YAW_DEG = 30.0;
 const TORSO_PUSH_LEAN_DEG = 5.0;
 const TORSO_PULL_RETURN_DEG = 6.0;
-const TORSO_PUSH_YAW_DEG = 2.5;
-const TORSO_PULL_YAW_DEG = 2.5;
-const WRIST_PUSH_FWD_METERS = 0.20;
-const WRIST_PUSH_LEFT_METERS = 0.08;
+const TORSO_PUSH_YAW_DEG = 2.0;
+const TORSO_PULL_YAW_DEG = 1.5;
+const LEFT_LEG_PROFILE_ADDUCT_DEG = -6.0;
+const LEFT_LEG_PROFILE_YAW_DEG = 8.0;
+const LEFT_LEG_PROFILE_BACK_PITCH_DEG = 6.0;
+const WRIST_PUSH_FWD_METERS = 0.24;
+const WRIST_PUSH_LEFT_METERS = 0.02;
 const WRIST_PUSH_UP_METERS = -0.02;
-const WRIST_PULL_BACK_METERS = 0.44;
-const WRIST_PULL_LEFT_METERS = 0.19;
+const WRIST_PULL_BACK_METERS = 0.20;
+const WRIST_PULL_LEFT_METERS = 0.03;
 const WRIST_PULL_UP_METERS = 0.0;
 const WRIST_PITCH_EXTRA_DOWN_DEG = 1.5;
 const WRIST_PITCH_PUSH_ADJ_DEG = -1.0;
-const POLE_BASE_YAW_LEFT_DEG = -4.0;
-const POLE_PULL_YAW_LEFT_DEG = -9.0;
-const POLE_REAR_SLIDE_METERS = 0.40;
-const REAR_GRIP_OFFSET_LOCAL_X = 0.17;
+const POLE_BASE_YAW_LEFT_DEG = -6.0;
+const POLE_PULL_YAW_LEFT_DEG = -12.0;
+const POLE_REAR_SLIDE_METERS = 0.45;
+const REAR_GRIP_OFFSET_LOCAL_X = 0.21;
 const REAR_GRIP_OFFSET_LOCAL_Y = 0.02;
-const REAR_GRIP_OFFSET_LOCAL_Z = -0.37;
+const REAR_GRIP_OFFSET_LOCAL_Z = -0.45;
 const PRIMER_CYCLE_SPEED_SCALE = 0.60;
 const PRIMER_CAST_OUT_SEC = 0.35;
 const PRIMER_SWEEP_ANGULAR_SPEED = 5.0;
@@ -96,6 +99,9 @@ let _lastPacedNowMs = 0;
 let _activeEntryRef: UniversalContextCalibrationEntry | null = null;
 let _baseTorsoPitch = 0;
 let _baseTorsoYaw = 0;
+let _baseLeftLegSpread = 0;
+let _baseLeftLegYaw = 0;
+let _baseLeftLegPitch = 0;
 
 function updatePacedReach01(rawReach01: number, isActionActive: boolean): number {
   const safeRaw = THREE.MathUtils.clamp(Number.isFinite(rawReach01) ? rawReach01 : 1, 0, 1);
@@ -139,6 +145,9 @@ function restoreActiveEntryBasePose(): void {
   if (!_activeEntryRef) return;
   _activeEntryRef.bodyPose.torsoPelvis.torsoPitch = _baseTorsoPitch;
   _activeEntryRef.bodyPose.torsoPelvis.torsoYaw = _baseTorsoYaw;
+  _activeEntryRef.bodyPose.leftLeg.hipRoll = _baseLeftLegSpread;
+  _activeEntryRef.bodyPose.leftLeg.hipYaw = _baseLeftLegYaw;
+  _activeEntryRef.bodyPose.leftLeg.hipPitch = _baseLeftLegPitch;
   _activeEntryRef = null;
 }
 
@@ -282,8 +291,8 @@ export function resolveIndependentPoseContext(
 
   if (typeof actionReach01 === 'number' && Number.isFinite(actionReach01)) {
     updatePacedReach01(actionReach01, isActionActive);
-  } else if (!isActionActive) {
-    updatePacedReach01(1, false);
+  } else {
+    updatePacedReach01(1, isActionActive);
   }
 
   if (!itemId) {
@@ -308,6 +317,9 @@ export function resolveIndependentPoseContext(
       _activeEntryRef = entry;
       _baseTorsoPitch = safeFinite(entry.bodyPose.torsoPelvis.torsoPitch, 0);
       _baseTorsoYaw = safeFinite(entry.bodyPose.torsoPelvis.torsoYaw, 0);
+      _baseLeftLegSpread = safeFinite(entry.bodyPose.leftLeg.hipRoll, 0);
+      _baseLeftLegYaw = safeFinite(entry.bodyPose.leftLeg.hipYaw, 0);
+      _baseLeftLegPitch = safeFinite(entry.bodyPose.leftLeg.hipPitch, 0);
       entry.bodyPose.torsoPelvis.torsoPitch =
         _baseTorsoPitch + TORSO_PUSH_LEAN_DEG * push01 - TORSO_PULL_RETURN_DEG * pull01;
       entry.bodyPose.torsoPelvis.torsoYaw =
@@ -315,6 +327,13 @@ export function resolveIndependentPoseContext(
         TORSO_PROFILE_LEFT_YAW_DEG +
         TORSO_PUSH_YAW_DEG * push01 -
         TORSO_PULL_YAW_DEG * pull01;
+      const rightLegRoll = safeFinite(entry.bodyPose.rightLeg.hipRoll, 0);
+      entry.bodyPose.leftLeg.hipRoll = Math.min(
+        _baseLeftLegSpread + LEFT_LEG_PROFILE_ADDUCT_DEG,
+        -rightLegRoll
+      );
+      entry.bodyPose.leftLeg.hipYaw = _baseLeftLegYaw + LEFT_LEG_PROFILE_YAW_DEG;
+      entry.bodyPose.leftLeg.hipPitch = _baseLeftLegPitch + LEFT_LEG_PROFILE_BACK_PITCH_DEG;
     }
     _indepResult.active = true;
     _indepResult.contextId = ctx;
