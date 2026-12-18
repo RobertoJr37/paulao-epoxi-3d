@@ -7,16 +7,21 @@ import {
 
 const TORSO_PUSH_LEAN_DEG = 5.0;
 const TORSO_PULL_RETURN_DEG = 7.0;
-const TORSO_PUSH_YAW_DEG = 7.0;
-const TORSO_PULL_YAW_DEG = 10.0;
-const WRIST_PUSH_FWD_METERS = 0.16;
+const TORSO_PUSH_YAW_DEG = 2.0;
+const TORSO_PULL_YAW_DEG = 2.8;
+const WRIST_PUSH_FWD_METERS = 0.18;
 const WRIST_PUSH_UP_METERS = -0.015;
 const WRIST_PULL_BACK_METERS = 0.42;
-const WRIST_PULL_OUT_RIGHT_METERS = 0.16;
+const WRIST_PULL_OUT_RIGHT_METERS = 0.045;
 const WRIST_PULL_UP_METERS = 0.01;
 const WRIST_PITCH_EXTRA_DOWN_DEG = 4.0;
 const WRIST_PITCH_PUSH_ADJ_DEG = -1.0;
-const POLE_PULL_YAW_CENTER_DEG = 5.5;
+const POLE_PULL_YAW_CENTER_DEG = 1.5;
+const LEFT_HAND_MIN_LOCAL_X = 0.04;
+const LEFT_HAND_MIN_LOCAL_Z = 0.24;
+const PRIMER_CYCLE_SPEED_SCALE = 0.60;
+const PRIMER_CAST_OUT_SEC = 0.35;
+const PRIMER_SWEEP_ANGULAR_SPEED = 5.0;
 const MAX_DRUM_FLOOR_TRIM_RAD = 0.16;
 const DRUM_RADIUS_METERS = 0.048;
 
@@ -41,6 +46,7 @@ const _gripOffsetWorld = new THREE.Vector3();
 const _rightTargetWorld = new THREE.Vector3();
 const _achievedRightHandPos = new THREE.Vector3();
 const _leftTargetWorld = new THREE.Vector3();
+const _leftTargetLocal = new THREE.Vector3();
 const _desiredRightHandWorldQ = new THREE.Quaternion();
 const _desiredLeftHandWorldQ = new THREE.Quaternion();
 
@@ -79,9 +85,51 @@ const _indepResult: {
 } = { active: false, contextId: '3p_right_hand', entry: null };
 
 let _lastActionReach01 = 1;
+let _pacedReach01 = 1;
+let _pacedActive = false;
+let _pacedElapsedSec = 0;
+let _lastPacedNowMs = 0;
 let _activeEntryRef: UniversalContextCalibrationEntry | null = null;
 let _baseTorsoPitch = 0;
 let _baseTorsoYaw = 0;
+
+function updatePacedReach01(rawReach01: number, isActionActive: boolean): number {
+  const safeRaw = THREE.MathUtils.clamp(Number.isFinite(rawReach01) ? rawReach01 : 1, 0, 1);
+  if (!isActionActive) {
+    _pacedActive = false;
+    _pacedElapsedSec = 0;
+    _lastPacedNowMs = 0;
+    _pacedReach01 = 1;
+    _lastActionReach01 = 1;
+    return 1;
+  }
+
+  const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  if (!_pacedActive) {
+    _pacedActive = true;
+    _pacedElapsedSec = 0;
+    _lastPacedNowMs = nowMs;
+    _pacedReach01 = safeRaw;
+    _lastActionReach01 = _pacedReach01;
+    return _pacedReach01;
+  }
+
+  const dt = THREE.MathUtils.clamp((nowMs - _lastPacedNowMs) * 0.001, 0.0, 0.05);
+  _lastPacedNowMs = nowMs;
+  _pacedElapsedSec += dt;
+
+  if (_pacedElapsedSec < PRIMER_CAST_OUT_SEC) {
+    const alpha = 1 - Math.exp(-10.0 * dt);
+    _pacedReach01 += (safeRaw - _pacedReach01) * alpha;
+  } else {
+    const sweepTime = _pacedElapsedSec - PRIMER_CAST_OUT_SEC;
+    _pacedReach01 =
+      0.5 + 0.5 * Math.cos(sweepTime * PRIMER_SWEEP_ANGULAR_SPEED * PRIMER_CYCLE_SPEED_SCALE);
+  }
+
+  _lastActionReach01 = _pacedReach01;
+  return _pacedReach01;
+}
 
 function restoreActiveEntryBasePose(): void {
   if (!_activeEntryRef) return;
@@ -143,10 +191,12 @@ function solveArmPullTwoBoneIKZeroGc(
   _ikDirToTarget.copy(_ikToTarget).divideScalar(rawDist);
 
   const sideSign = side === 'Left' ? 1 : -1;
-  _ikPullGoalPole
-    .set(0.58 * sideSign, -0.42, -0.70)
-    .normalize()
-    .applyQuaternion(_pivotWorldQ);
+  if (side === 'Left') {
+    _ikPullGoalPole.set(0.72, -0.52, -0.45);
+  } else {
+    _ikPullGoalPole.set(-0.42, -0.45, -0.78);
+  }
+  _ikPullGoalPole.normalize().applyQuaternion(_pivotWorldQ);
 
   _ikCurUpper.subVectors(_ikElbowPos, _ikShoulderPos);
   _ikCurChord.subVectors(_ikHandPos, _ikShoulderPos);
@@ -158,7 +208,8 @@ function solveArmPullTwoBoneIKZeroGc(
       .addScaledVector(_ikCurChord, -_ikCurUpper.dot(_ikCurChord));
     if (_ikCurPole.lengthSq() > 1e-5) {
       _ikCurPole.normalize();
-      _ikPole.copy(_ikCurPole).lerp(_ikPullGoalPole, 0.35 + 0.35 * pull01);
+      const poleBlend = side === 'Left' ? 0.55 + 0.25 * pull01 : 0.35 + 0.35 * pull01;
+      _ikPole.copy(_ikCurPole).lerp(_ikPullGoalPole, poleBlend);
       if (_ikPole.lengthSq() > 1e-5) {
         _ikPole.normalize();
       } else {
@@ -227,9 +278,9 @@ export function resolveIndependentPoseContext(
   restoreActiveEntryBasePose();
 
   if (typeof actionReach01 === 'number' && Number.isFinite(actionReach01)) {
-    _lastActionReach01 = THREE.MathUtils.clamp(actionReach01, 0, 1);
+    updatePacedReach01(actionReach01, isActionActive);
   } else if (!isActionActive) {
-    _lastActionReach01 = 1;
+    updatePacedReach01(1, false);
   }
 
   if (!itemId) {
@@ -293,11 +344,9 @@ export function applyIndependentTwoHandPullIK(
     return;
   }
 
-  const reach01 = THREE.MathUtils.clamp(
-    Number.isFinite(actionReach01) ? actionReach01 : 1,
-    0,
-    1
-  );
+  const reach01 = _pacedActive
+    ? _pacedReach01
+    : THREE.MathUtils.clamp(Number.isFinite(actionReach01) ? actionReach01 : 1, 0, 1);
   const pull01 = 1 - reach01;
   const push01 = reach01;
 
@@ -359,6 +408,18 @@ export function applyIndependentTwoHandPullIK(
   rightHandBone.getWorldPosition(_achievedRightHandPos);
   _leftTargetWorld.copy(_achievedRightHandPos).add(_gripOffsetWorld);
 
+  // Impede a mao esquerda de cruzar o eixo central (+X=0) ou atravessar o torax/costelas (-Z)
+  _leftTargetLocal.copy(_leftTargetWorld);
+  characterPivot.worldToLocal(_leftTargetLocal);
+  if (_leftTargetLocal.x < LEFT_HAND_MIN_LOCAL_X) {
+    _leftTargetLocal.x = LEFT_HAND_MIN_LOCAL_X;
+  }
+  if (_leftTargetLocal.z < LEFT_HAND_MIN_LOCAL_Z) {
+    _leftTargetLocal.z = LEFT_HAND_MIN_LOCAL_Z;
+  }
+  _leftTargetWorld.copy(_leftTargetLocal);
+  characterPivot.localToWorld(_leftTargetWorld);
+
   solveArmPullTwoBoneIKZeroGc(
     'Left',
     leftArmBone,
@@ -414,11 +475,9 @@ export function applyIndependentObjectPostPass(
   mesh.scale.setScalar(baseS * s);
 
   if (isActionActive && mesh.parent) {
-    const reach01 = THREE.MathUtils.clamp(
-      Number.isFinite(actionReach01) ? actionReach01 : 1,
-      0,
-      1
-    );
+    const reach01 = _pacedActive
+      ? _pacedReach01
+      : THREE.MathUtils.clamp(Number.isFinite(actionReach01) ? actionReach01 : 1, 0, 1);
     _lastActionReach01 = reach01;
     const pull01 = 1 - reach01;
 
