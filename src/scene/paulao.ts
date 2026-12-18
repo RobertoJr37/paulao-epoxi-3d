@@ -12787,7 +12787,9 @@ void main() {`
     indepPrePostureFingerQuats.push(new THREE.Quaternion());
   }
   let indepSavedRootPosY = 0;
+  let indepSavedPivotPosX = 0;
   let indepSavedPivotPosY = 0;
+  let indepSavedPivotPosZ = 0;
   let indepSavedAnatomicalCrouch = false;
 
   const indepWarmupPostureOpts = {
@@ -12919,7 +12921,11 @@ void main() {`
   const snapshotPrePostureForIndepCapture = () => {
     if (!glbProceduralRig) return;
     indepSavedRootPosY = paulaoRoot.position.y;
+    indepSavedPivotPosX = modelPivot.position.x;
     indepSavedPivotPosY = modelPivot.position.y;
+    indepSavedPivotPosZ = modelPivot.position.z;
+    modelPivot.position.x = 0;
+    modelPivot.position.z = 0;
     indepSavedAnatomicalCrouch = lastDevAnatomicalCrouchActive;
     saveIndepBoneSlot(glbProceduralRig.hips?.bone, 0);
     saveIndepBoneSlot(glbProceduralRig.spine?.bone, 1);
@@ -12950,7 +12956,9 @@ void main() {`
   const restorePrePostureAfterIndepCapture = () => {
     if (!glbProceduralRig) return;
     paulaoRoot.position.y = indepSavedRootPosY;
+    modelPivot.position.x = indepSavedPivotPosX;
     modelPivot.position.y = indepSavedPivotPosY;
+    modelPivot.position.z = indepSavedPivotPosZ;
     lastDevAnatomicalCrouchActive = indepSavedAnatomicalCrouch;
     restoreIndepBoneSlot(glbProceduralRig.hips?.bone, 0);
     restoreIndepBoneSlot(glbProceduralRig.spine?.bone, 1);
@@ -13168,7 +13176,7 @@ void main() {`
     const baseSig = computeIndependentTwoHandBaseSignature(rawBase);
     const safePhase = THREE.MathUtils.clamp(safeFinite(phase01, 0), 0, 1);
 
-    if (safePhase <= 0.001) {
+    if (safePhase <= 0.001 && indepRoloSurgeBlend <= 0.001) {
       if (
         !indepPullCache.valid ||
         indepPullCache.itemId !== itemId ||
@@ -30149,8 +30157,9 @@ void main() {`
         const needsBaseCaptureNow =
           !indepPullCache.valid ||
           indepPullCache.itemId !== indepTwoHandActiveItem ||
-          indepPullCache.sig !== baseTwoHandSig;
-        if (needsBaseCaptureNow && indepPose.phase01 > 0.001) {
+          indepPullCache.sig !== baseTwoHandSig ||
+          (indepPullCache.capturedWhileWalking && currentSpeed < 0.04);
+        if (needsBaseCaptureNow && (indepPose.phase01 > 0.001 || primerRollerCycleMode !== 'idle')) {
           snapshotPrePostureForIndepCapture();
           const savedLegW = universalLegsPoseBlend;
           universalLegsPoseBlend = 1;
