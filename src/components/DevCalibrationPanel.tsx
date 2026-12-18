@@ -67,6 +67,7 @@ import {
   setDevStaticPoseTimeline,
   stepDevStaticPoseFrame,
   clearDevStaticPoseFreeze,
+  flushUniversalCalibrationStorage,
   setUniversalActionDynamicsPatch,
   setUniversalActionWorkOffsetAxis,
   setUniversalArmJointsPatch,
@@ -588,6 +589,7 @@ export const DevCalibrationPanel: React.FC = () => {
   const [socketCopiedFeedback, setSocketCopiedFeedback] = useState(false);
   const [univFullCopiedFeedback, setUnivFullCopiedFeedback] = useState(false);
   const [univItemCopiedFeedback, setUnivItemCopiedFeedback] = useState(false);
+  const [univPreviewDefaultFeedback, setUnivPreviewDefaultFeedback] = useState(false);
   const [glbJsonCopiedFeedback, setGlbJsonCopiedFeedback] = useState(false);
   const [propsJsonCopiedFeedback, setPropsJsonCopiedFeedback] = useState(false);
   const [epiJsonCopiedFeedback, setEpiJsonCopiedFeedback] = useState(false);
@@ -638,6 +640,7 @@ export const DevCalibrationPanel: React.FC = () => {
   const socketCopyTimerRef = useRef<number | null>(null);
   const univFullCopyTimerRef = useRef<number | null>(null);
   const univItemCopyTimerRef = useRef<number | null>(null);
+  const univPreviewDefaultTimerRef = useRef<number | null>(null);
   const glbJsonCopyTimerRef = useRef<number | null>(null);
   const propsJsonCopyTimerRef = useRef<number | null>(null);
   const epiJsonCopyTimerRef = useRef<number | null>(null);
@@ -925,6 +928,71 @@ export const DevCalibrationPanel: React.FC = () => {
         setUnivItemCopiedFeedback(false);
       }, 1800);
     }
+  }, []);
+
+  const handleUsePreviewAsDefault = useCallback(() => {
+    const state = getUniversalCalibratorState();
+    const targetItemId = 'rolo_primer';
+    const targetContextId = state.activeContextId;
+    const targetEntry = getUniversalItemContextCalibration(targetItemId, targetContextId);
+    targetEntry.independentPoseOverride = true;
+    setUniversalIndependentPoseOverride(targetItemId, targetContextId, true);
+    flushUniversalCalibrationStorage();
+
+    if (typeof window !== 'undefined' && window.localStorage) {
+      try {
+        const rawFine = window.localStorage.getItem('epoxipro_live_tool_fine_tune_v1');
+        if (rawFine) {
+          const parsedFine = JSON.parse(rawFine) as { byTool?: Record<string, unknown> };
+          if (parsedFine && parsedFine.byTool && targetItemId in parsedFine.byTool) {
+            delete parsedFine.byTool[targetItemId];
+            window.localStorage.setItem(
+              'epoxipro_live_tool_fine_tune_v1',
+              JSON.stringify(parsedFine)
+            );
+          }
+        }
+      } catch {
+        // Ignora cache malformado
+      }
+
+      try {
+        const rawLegacy = window.localStorage.getItem('epoxipro_dev_calibration_v4');
+        if (rawLegacy) {
+          const parsedLegacy = JSON.parse(rawLegacy) as Record<string, unknown>;
+          if (parsedLegacy && typeof parsedLegacy === 'object') {
+            let changed = false;
+            if (targetItemId in parsedLegacy) {
+              delete parsedLegacy[targetItemId];
+              changed = true;
+            }
+            if (parsedLegacy.equipped_tool) {
+              parsedLegacy.equipped_tool = {
+                pos: { x: 0, y: 0, z: 0 },
+                rotDeg: { x: 0, y: 0, z: 0 },
+              };
+              changed = true;
+            }
+            if (changed) {
+              window.localStorage.setItem(
+                'epoxipro_dev_calibration_v4',
+                JSON.stringify(parsedLegacy)
+              );
+            }
+          }
+        }
+      } catch {
+        // Ignora cache malformado
+      }
+    }
+
+    setUnivPreviewDefaultFeedback(true);
+    if (univPreviewDefaultTimerRef.current !== null) {
+      window.clearTimeout(univPreviewDefaultTimerRef.current);
+    }
+    univPreviewDefaultTimerRef.current = window.setTimeout(() => {
+      setUnivPreviewDefaultFeedback(false);
+    }, 2000);
   }, []);
 
   const handleSelectEquippedItem = useCallback(() => {
@@ -2292,6 +2360,28 @@ export const DevCalibrationPanel: React.FC = () => {
               }`}
             >
               {activeUnivEntry.independentPoseOverride ? 'ON' : 'OFF'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="dev-universal-use-preview-default-btn"
+            onClick={handleUsePreviewAsDefault}
+            className={`w-full flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg border text-[10px] font-bold transition-colors cursor-pointer ${
+              univPreviewDefaultFeedback
+                ? 'bg-emerald-600/90 border-emerald-400 text-white'
+                : 'bg-amber-500/15 hover:bg-amber-500/25 border-amber-400/50 text-amber-200'
+            }`}
+          >
+            {univPreviewDefaultFeedback ? (
+              <Check className="w-3.5 h-3.5 shrink-0" />
+            ) : (
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            )}
+            <span>
+              {univPreviewDefaultFeedback
+                ? 'Pose do Preview salva como Padrão (rolo_primer)!'
+                : 'Usar Preview como Padrão'}
             </span>
           </button>
 
