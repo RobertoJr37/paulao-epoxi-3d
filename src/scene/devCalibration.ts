@@ -3207,13 +3207,13 @@ export function createCategoryDefaultContextEntry(
 
   if (isRoloPrimerTwoHands) {
     return {
-      objectPos: { x: 0.08, y: -0.04, z: -0.22 },
-      objectRotDeg: { x: 0, y: 0, z: 0 },
-      objectScale: 1,
-      leftArmPos: { x: -0.6615, y: 0.2081, z: 1.0758 },
-      leftArmRotDeg: { x: 0, y: 0, z: 0 },
-      rightArmPos: { x: 1.2371, y: -0.1939, z: 1.6038 },
-      rightArmRotDeg: { x: 0, y: 0, z: 0 },
+      objectPos: { x: 0.0648, y: -0.003, z: 0.0355 },
+      objectRotDeg: { x: 180, y: -98.22, z: -31 },
+      objectScale: 1.27,
+      leftArmPos: { x: -0.72, y: -0.01, z: 0.703 },
+      leftArmRotDeg: { x: -35, y: 134.5, z: 0 },
+      rightArmPos: { x: 0.097, y: -0.1574, z: 1.5957 },
+      rightArmRotDeg: { x: -14.5, y: 30.5, z: -64 },
       bodyPose: {
         headNeck: { pitch: 0, yaw: 0, roll: 0 },
         torsoPelvis: { torsoPitch: 47.44, torsoYaw: -4.28, torsoRoll: 29.77, pelvisDropY: 0.0333 },
@@ -3223,14 +3223,14 @@ export function createCategoryDefaultContextEntry(
           wrist: { x: -53.95, y: 66.1, z: 10.36 },
         },
         rightArmJoints: {
-          shoulder: { x: 0.08, y: 0.16, z: 0.51 },
+          shoulder: { x: 1.65, y: 3.19, z: 0.48 },
           elbowFlex: 0,
           wrist: { x: 0, y: 0, z: 0 },
         },
         leftFingers: { gripClosePct: 4, thumbPct: 8, indexPct: 2, middleRingPinkyPct: 2.1 },
         rightFingers: { gripClosePct: 1, thumbPct: 2, indexPct: 1, middleRingPinkyPct: 0 },
-        leftLeg: { hipPitch: 36.34, hipRoll: 0, hipYaw: 0, kneeFlex: 0, anklePitch: 0 },
-        rightLeg: { hipPitch: 0, hipRoll: 0, hipYaw: 0, kneeFlex: 0, anklePitch: 0 },
+        leftLeg: { hipPitch: 24.48, hipRoll: -8.45, hipYaw: -45, kneeFlex: 0, anklePitch: 0 },
+        rightLeg: { hipPitch: -6.77, hipRoll: -1.77, hipYaw: 1.81, kneeFlex: 0, anklePitch: 0 },
       },
       actionDynamics: {
         pattern: 'sweep_back_forth',
@@ -3429,7 +3429,7 @@ function loadUniversalCalibrationFromStorage(): void {
     const needsBucket2TwoHandsMigration = parsed.bucket2TwoHandsPivotV1 !== true;
     const needsBucket2RightHandMigration = parsed.bucket2RightHandPivotV1 !== true;
     const needsRoloPrimerTwoHandsMigration = parsed.roloPrimerTwoHandsPivotV1 !== true;
-    const needsRoloPrimerIndependentPoseMigration = parsed.roloPrimerIndependentPoseV4 !== true;
+    const needsRoloPrimerIndependentPoseMigration = parsed.roloPrimerIndependentPoseV5 !== true;
     let migratedHeatGun3p = false;
     let migratedBucket2TwoHands = false;
     let migratedBucket2RightHand = false;
@@ -3463,6 +3463,7 @@ function loadUniversalCalibrationFromStorage(): void {
           itemId === 'roloPrimerTwoHandsPivotV1' ||
           itemId === 'roloPrimerIndependentPoseV3' ||
           itemId === 'roloPrimerIndependentPoseV4' ||
+          itemId === 'roloPrimerIndependentPoseV5' ||
           !ctxMapRaw ||
           typeof ctxMapRaw !== 'object'
         ) {
@@ -3563,7 +3564,7 @@ function saveUniversalCalibrationToStorage(): void {
       bucket2TwoHandsPivotV1: true,
       bucket2RightHandPivotV1: true,
       roloPrimerTwoHandsPivotV1: true,
-      roloPrimerIndependentPoseV4: true,
+      roloPrimerIndependentPoseV5: true,
       activeItemId: universalRuntimeState.activeItemId,
       activeContextId: universalRuntimeState.activeContextId,
       catalog: catalogObj,
