@@ -12,7 +12,6 @@ const _localSweepOffset = new THREE.Vector3();
 const _parentWorldQuatInv = new THREE.Quaternion();
 const _basePosFallback = new THREE.Vector3(0, 0, 0);
 const _baseQuatFallback = new THREE.Quaternion();
-const _baseScaleFallback = new THREE.Vector3(1, 1, 1);
 const _indepResult: {
   active: boolean;
   contextId: UniversalCalibrationContextId;
@@ -72,7 +71,15 @@ export function applyIndependentObjectPostPass(
 
   const basePos = (mesh.userData.__baseSocketPos as THREE.Vector3 | undefined) ?? _basePosFallback;
   const baseQuat = (mesh.userData.__baseSocketQuat as THREE.Quaternion | undefined) ?? _baseQuatFallback;
-  const baseScale = (mesh.userData.__baseSocketScale as THREE.Vector3 | undefined) ?? _baseScaleFallback;
+  const rawBaseScale = mesh.userData.__baseSocketScale as number | THREE.Vector3 | undefined;
+  const baseS =
+    typeof rawBaseScale === 'number'
+      ? Number.isFinite(rawBaseScale) && rawBaseScale > 0
+        ? rawBaseScale
+        : 1
+      : rawBaseScale && Number.isFinite(rawBaseScale.x)
+        ? rawBaseScale.x
+        : 1;
 
   mesh.position.set(
     basePos.x + safeFinite(entry.objectPos?.x, 0),
@@ -88,7 +95,7 @@ export function applyIndependentObjectPostPass(
   _indepQuat.setFromEuler(_indepEuler);
   mesh.quaternion.copy(baseQuat).multiply(_indepQuat);
   const s = safeFinite(entry.objectScale, 1);
-  mesh.scale.set(baseScale.x * s, baseScale.y * s, baseScale.z * s);
+  mesh.scale.setScalar(baseS * s);
 
   if (isActionActive && mesh.parent) {
     const reach01 = THREE.MathUtils.clamp(Number.isFinite(actionReach01) ? actionReach01 : 1, 0, 1);
