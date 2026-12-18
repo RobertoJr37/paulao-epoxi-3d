@@ -5,20 +5,24 @@ import {
   type UniversalContextCalibrationEntry,
 } from './devCalibration';
 
+const TORSO_PROFILE_LEFT_YAW_DEG = 16.0;
 const TORSO_PUSH_LEAN_DEG = 5.0;
-const TORSO_PULL_RETURN_DEG = 7.0;
-const TORSO_PUSH_YAW_DEG = 2.0;
-const TORSO_PULL_YAW_DEG = 2.8;
-const WRIST_PUSH_FWD_METERS = 0.18;
-const WRIST_PUSH_UP_METERS = -0.015;
-const WRIST_PULL_BACK_METERS = 0.42;
-const WRIST_PULL_OUT_RIGHT_METERS = 0.045;
-const WRIST_PULL_UP_METERS = 0.01;
+const TORSO_PULL_RETURN_DEG = 6.0;
+const TORSO_PUSH_YAW_DEG = 2.5;
+const TORSO_PULL_YAW_DEG = 2.5;
+const WRIST_PUSH_FWD_METERS = 0.20;
+const WRIST_PUSH_LEFT_METERS = 0.04;
+const WRIST_PUSH_UP_METERS = -0.02;
+const WRIST_PULL_BACK_METERS = 0.44;
+const WRIST_PULL_LEFT_METERS = 0.11;
+const WRIST_PULL_UP_METERS = 0.02;
 const WRIST_PITCH_EXTRA_DOWN_DEG = 4.0;
 const WRIST_PITCH_PUSH_ADJ_DEG = -1.0;
-const POLE_PULL_YAW_CENTER_DEG = 1.5;
-const LEFT_HAND_MIN_LOCAL_X = 0.04;
-const LEFT_HAND_MIN_LOCAL_Z = 0.24;
+const POLE_PULL_YAW_LEFT_DEG = -2.0;
+const POLE_REAR_SLIDE_METERS = 0.40;
+const REAR_GRIP_OFFSET_LOCAL_X = 0.14;
+const REAR_GRIP_OFFSET_LOCAL_Y = 0.09;
+const REAR_GRIP_OFFSET_LOCAL_Z = -0.38;
 const PRIMER_CYCLE_SPEED_SCALE = 0.60;
 const PRIMER_CAST_OUT_SEC = 0.35;
 const PRIMER_SWEEP_ANGULAR_SPEED = 5.0;
@@ -46,7 +50,6 @@ const _gripOffsetWorld = new THREE.Vector3();
 const _rightTargetWorld = new THREE.Vector3();
 const _achievedRightHandPos = new THREE.Vector3();
 const _leftTargetWorld = new THREE.Vector3();
-const _leftTargetLocal = new THREE.Vector3();
 const _desiredRightHandWorldQ = new THREE.Quaternion();
 const _desiredLeftHandWorldQ = new THREE.Quaternion();
 
@@ -190,11 +193,10 @@ function solveArmPullTwoBoneIKZeroGc(
   const d = THREE.MathUtils.clamp(rawDist, minReach, maxReach);
   _ikDirToTarget.copy(_ikToTarget).divideScalar(rawDist);
 
-  const sideSign = side === 'Left' ? 1 : -1;
   if (side === 'Left') {
-    _ikPullGoalPole.set(0.72, -0.52, -0.45);
+    _ikPullGoalPole.set(0.52, -0.38, -0.76);
   } else {
-    _ikPullGoalPole.set(-0.42, -0.45, -0.78);
+    _ikPullGoalPole.set(-0.36, -0.58, -0.72);
   }
   _ikPullGoalPole.normalize().applyQuaternion(_pivotWorldQ);
 
@@ -208,7 +210,7 @@ function solveArmPullTwoBoneIKZeroGc(
       .addScaledVector(_ikCurChord, -_ikCurUpper.dot(_ikCurChord));
     if (_ikCurPole.lengthSq() > 1e-5) {
       _ikCurPole.normalize();
-      const poleBlend = side === 'Left' ? 0.55 + 0.25 * pull01 : 0.35 + 0.35 * pull01;
+      const poleBlend = side === 'Left' ? 0.55 + 0.30 * pull01 : 0.35 + 0.25 * pull01;
       _ikPole.copy(_ikCurPole).lerp(_ikPullGoalPole, poleBlend);
       if (_ikPole.lengthSq() > 1e-5) {
         _ikPole.normalize();
@@ -308,7 +310,10 @@ export function resolveIndependentPoseContext(
       entry.bodyPose.torsoPelvis.torsoPitch =
         _baseTorsoPitch + TORSO_PUSH_LEAN_DEG * push01 - TORSO_PULL_RETURN_DEG * pull01;
       entry.bodyPose.torsoPelvis.torsoYaw =
-        _baseTorsoYaw + TORSO_PUSH_YAW_DEG * push01 - TORSO_PULL_YAW_DEG * pull01;
+        _baseTorsoYaw +
+        TORSO_PROFILE_LEFT_YAW_DEG +
+        TORSO_PUSH_YAW_DEG * push01 -
+        TORSO_PULL_YAW_DEG * pull01;
     }
     _indepResult.active = true;
     _indepResult.contextId = ctx;
@@ -375,7 +380,7 @@ export function applyIndependentTwoHandPullIK(
     0.5,
     1.35
   );
-  const strokeX = -WRIST_PULL_OUT_RIGHT_METERS * amp * pull01;
+  const strokeX = (WRIST_PUSH_LEFT_METERS * push01 + WRIST_PULL_LEFT_METERS * pull01) * amp;
   const strokeY = (WRIST_PUSH_UP_METERS * push01 + WRIST_PULL_UP_METERS * pull01) * amp;
   const strokeZ = (WRIST_PUSH_FWD_METERS * push01 - WRIST_PULL_BACK_METERS * pull01) * amp;
 
@@ -386,14 +391,18 @@ export function applyIndependentTwoHandPullIK(
     (TORSO_PULL_RETURN_DEG + WRIST_PITCH_EXTRA_DOWN_DEG) * pull01 -
       (TORSO_PUSH_LEAN_DEG + WRIST_PITCH_PUSH_ADJ_DEG) * push01
   );
-  const wristYawCompRad = THREE.MathUtils.degToRad(POLE_PULL_YAW_CENTER_DEG * pull01);
+  const wristYawCompRad = THREE.MathUtils.degToRad(POLE_PULL_YAW_LEFT_DEG * pull01);
   _pitchCompWorldQ.setFromAxisAngle(_charLeftWorld, wristPitchCompRad);
   _yawCompWorldQ.setFromAxisAngle(_charUpWorld, wristYawCompRad);
   _pitchCompWorldQ.premultiply(_yawCompWorldQ);
 
   _desiredRightHandWorldQ.multiplyQuaternions(_pitchCompWorldQ, _preRightHandQuat);
   _desiredLeftHandWorldQ.multiplyQuaternions(_pitchCompWorldQ, _preLeftHandQuat);
-  _gripOffsetWorld.subVectors(_preLeftHandPos, _preRightHandPos).applyQuaternion(_pitchCompWorldQ);
+  // Offset rigido e travado da pegada traseira (mao esquerda atras na ponta do cabo, mao direita a frente)
+  _gripOffsetWorld
+    .set(REAR_GRIP_OFFSET_LOCAL_X, REAR_GRIP_OFFSET_LOCAL_Y, REAR_GRIP_OFFSET_LOCAL_Z)
+    .applyQuaternion(_pivotWorldQ)
+    .applyQuaternion(_pitchCompWorldQ);
 
   solveArmPullTwoBoneIKZeroGc(
     'Right',
@@ -407,18 +416,6 @@ export function applyIndependentTwoHandPullIK(
 
   rightHandBone.getWorldPosition(_achievedRightHandPos);
   _leftTargetWorld.copy(_achievedRightHandPos).add(_gripOffsetWorld);
-
-  // Impede a mao esquerda de cruzar o eixo central (+X=0) ou atravessar o torax/costelas (-Z)
-  _leftTargetLocal.copy(_leftTargetWorld);
-  characterPivot.worldToLocal(_leftTargetLocal);
-  if (_leftTargetLocal.x < LEFT_HAND_MIN_LOCAL_X) {
-    _leftTargetLocal.x = LEFT_HAND_MIN_LOCAL_X;
-  }
-  if (_leftTargetLocal.z < LEFT_HAND_MIN_LOCAL_Z) {
-    _leftTargetLocal.z = LEFT_HAND_MIN_LOCAL_Z;
-  }
-  _leftTargetWorld.copy(_leftTargetLocal);
-  characterPivot.localToWorld(_leftTargetWorld);
 
   solveArmPullTwoBoneIKZeroGc(
     'Left',
@@ -475,6 +472,8 @@ export function applyIndependentObjectPostPass(
   mesh.scale.setScalar(baseS * s);
 
   if (isActionActive && mesh.parent) {
+    // Escala a pegada no cabo: desliza o cabo +Y local (mao direita mais a frente perto do tambor, mao esquerda na ponta traseira)
+    mesh.translateY(POLE_REAR_SLIDE_METERS);
     const reach01 = _pacedActive
       ? _pacedReach01
       : THREE.MathUtils.clamp(Number.isFinite(actionReach01) ? actionReach01 : 1, 0, 1);
