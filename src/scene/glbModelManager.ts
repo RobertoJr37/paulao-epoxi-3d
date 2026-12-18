@@ -200,8 +200,6 @@ const STATIC_SCENE_TARGET_FALLBACKS: ReadonlyArray<StaticSceneTargetFallbackDef>
   { targetSceneId: 'luvas_sujas', fileName: 'luvas_sujas.glb', label: 'Luvas Sujas' },
   { targetSceneId: 'delivery_man', fileName: 'entregador.glb', label: 'Entregador' },
   { targetSceneId: 'delivery_cart', fileName: 'carrinho_entregador.glb', label: 'Carrinho Entregador' },
-  { targetSceneId: 'delivery_box_5kg', fileName: 'caixa_5kg.glb', label: 'Caixa 5 kg' },
-  { targetSceneId: 'delivery_box_12kg', fileName: 'caixa_12KG.glb', label: 'Caixa 12 kg' },
 ];
 
 async function fetchStaticGlbArrayBuffer(fileName: string): Promise<ArrayBuffer | null> {
