@@ -183,6 +183,52 @@ const GLB_IDB_STORE_NAME = 'glb_binaries';
 const GLB_IDB_VERSION = 1;
 const DEG_TO_RAD = Math.PI / 180;
 
+interface StaticSceneTargetFallbackDef {
+  targetSceneId: string;
+  fileName: string;
+  label: string;
+}
+
+const STATIC_SCENE_TARGET_FALLBACKS: ReadonlyArray<StaticSceneTargetFallbackDef> = [
+  { targetSceneId: 'trash_bin', fileName: 'lixeira.glb', label: 'Lixeira de Obra (200L)' },
+  { targetSceneId: 'pallet_gallons', fileName: 'palet_interior.glb', label: 'Palete de Galões' },
+  { targetSceneId: 'primer_gallon', fileName: 'primer.glb', label: 'Galão Primer Epóxi' },
+  { targetSceneId: 'orbital_sander', fileName: 'lixadeira.glb', label: 'Lixadeira Orbital' },
+  { targetSceneId: 'laser_meter', fileName: 'trena_laser.glb', label: 'Trena Laser' },
+  { targetSceneId: 'estilete', fileName: 'estilete.glb', label: 'Estilete' },
+  { targetSceneId: 'luvas_limpas', fileName: 'luvas_limpas.glb', label: 'Luvas Limpas' },
+  { targetSceneId: 'luvas_sujas', fileName: 'luvas_sujas.glb', label: 'Luvas Sujas' },
+  { targetSceneId: 'delivery_man', fileName: 'entregador.glb', label: 'Entregador' },
+  { targetSceneId: 'delivery_cart', fileName: 'carrinho_entregador.glb', label: 'Carrinho Entregador' },
+  { targetSceneId: 'delivery_box_5kg', fileName: 'caixa_5kg.glb', label: 'Caixa 5 kg' },
+  { targetSceneId: 'delivery_box_12kg', fileName: 'caixa_12KG.glb', label: 'Caixa 12 kg' },
+];
+
+async function fetchStaticGlbArrayBuffer(fileName: string): Promise<ArrayBuffer | null> {
+  if (typeof window === 'undefined' || typeof fetch !== 'function') return null;
+  const candidates = [`./models/${fileName}`, `/models/${fileName}`];
+  for (const url of candidates) {
+    try {
+      const res = await fetch(url, { cache: 'default' });
+      if (!res.ok) continue;
+      const buffer = await res.arrayBuffer();
+      if (!isValidGlbMagicHeader(buffer)) continue;
+      return buffer;
+    } catch {
+      // Falha silenciosa: tenta próximo caminho ou retorna null sem quebrar a cena
+    }
+  }
+  return null;
+}
+
+function hasPersistedOverrideForTarget(targetSceneId: string): boolean {
+  return persistedEntries.some((entry) => {
+    if (entry.mode === 'replace' && entry.targetSceneId === targetSceneId) return true;
+    const deliveryRole = resolveDeliveryGlbRole(entry);
+    return Boolean(deliveryRole && deliveryRole === targetSceneId);
+  });
+}
+
 interface StoredIdbRecord {
   id: string;
   fileName: string;
@@ -2487,8 +2533,6 @@ export async function hydratePersistedGlbModelsFromStorage(): Promise<void> {
 
   if (persistedEntries.length === 0) {
     selectedEntryId = null;
-    emitGlbChange();
-    return;
   }
 
   // Reaproveita qualquer palete GLB solto no meio do piso (Modo B) para substituir
@@ -2617,6 +2661,45 @@ export async function hydratePersistedGlbModelsFromStorage(): Promise<void> {
         err instanceof Error ? `Erro ao restaurar ${entry.fileName}: ${err.message}` : 'Erro ao restaurar .glb';
     }
   }
+
+  // Fallback estático em public/models/ para alvos sem override salvo no IndexedDB
+  await Promise.allSettled(
+    STATIC_SCENE_TARGET_FALLBACKS.map(async (spec) => {
+      try {
+        if (hasPersistedOverrideForTarget(spec.targetSceneId)) return;
+        const buffer = await fetchStaticGlbArrayBuffer(spec.fileName);
+        if (!buffer) return;
+        if (hasPersistedOverrideForTarget(spec.targetSceneId)) return;
+
+        const fallbackId = `static_fallback_${spec.targetSceneId}`;
+        const parsedPayload = await parseGlbArrayBuffer(buffer, fallbackId);
+        parsedModelsCache.set(fallbackId, parsedPayload.root);
+        parsedGltfScenesCache.set(fallbackId, parsedPayload.gltfScene);
+        parsedAnimationsCache.set(fallbackId, parsedPayload.animations);
+
+        const fallbackEntry: PersistedGlbModelEntry = {
+          id: fallbackId,
+          name: spec.label,
+          fileName: spec.fileName,
+          fileSize: buffer.byteLength,
+          mode: 'replace',
+          targetSceneId: spec.targetSceneId,
+          category: 'interactive',
+          transform: sanitizeTransform(
+            { posX: 0, posY: 0, posZ: 0, rotX: 0, rotY: 0, rotZ: 0, scale: 1 },
+            'replace'
+          ),
+          autoNormalizedV1: Boolean(GLB_REAL_SIZE_TARGET_SPECS[spec.targetSceneId]),
+          createdAt: 0,
+          updatedAt: 0,
+        };
+        persistedEntries = [...persistedEntries, fallbackEntry];
+        syncEntryToLiveScene(fallbackEntry);
+      } catch {
+        // Falha silenciosa: mantém o modelo procedural caso o fallback não possa ser aplicado
+      }
+    })
+  );
 
   isHydrating = false;
   emitGlbChange();
