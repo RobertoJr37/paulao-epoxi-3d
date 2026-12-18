@@ -36494,21 +36494,37 @@ export class WorkstationManager {
     }
 
     // #region Toolbox Position & Forward Rotation Sync (Facing Room Center)
+    const hasCustomOrGlbToolbox = Boolean(tbCustomOverride || this.toolboxGlbModel);
     if (repositionIndustrialToolbox && !this.isDraggingToolbox) {
-      const targetToolboxX = this.getProfileToolboxTargetLocalX();
       const targetToolboxYaw = this.getProfileToolboxTargetYawY();
+      let targetToolboxX = this.getProfileToolboxTargetLocalX();
+      let targetToolboxY = 0;
+      let targetToolboxZ = -0.58;
+      if (!hasCustomOrGlbToolbox && this.workbenchGroup && this.workbenchGroup.visible) {
+        const wbMetrics = this.getWorkbenchTabletopBoxMetrics();
+        const tableTopY = wbMetrics.worldMaxY - this.container.position.y;
+        const starterHalfW = 0.21;
+        const edgeMargin = 0.04;
+        const wbCenterX = this.workbenchGroup.position.x;
+        const wbCenterZ = this.workbenchGroup.position.z;
+        const wbRightEdgeX = wbCenterX + wbMetrics.halfW;
+        // Posiciona a maleta starter sobre o lado livre do tampo (sem colidir com Balanca 2:1 nem galoes)
+        targetToolboxX = Math.max(wbCenterX + 0.38, wbRightEdgeX - starterHalfW - edgeMargin);
+        targetToolboxY = tableTopY;
+        targetToolboxZ = wbCenterZ;
+      }
       WORKSTATION_ITEM_ORIGIN_TRANSFORMS.toolbox.position.x = targetToolboxX;
-      WORKSTATION_ITEM_ORIGIN_TRANSFORMS.toolbox.position.y = 0;
-      WORKSTATION_ITEM_ORIGIN_TRANSFORMS.toolbox.position.z = -0.58;
+      WORKSTATION_ITEM_ORIGIN_TRANSFORMS.toolbox.position.y = targetToolboxY;
+      WORKSTATION_ITEM_ORIGIN_TRANSFORMS.toolbox.position.z = targetToolboxZ;
       WORKSTATION_ITEM_ORIGIN_TRANSFORMS.toolbox.rotation.y = targetToolboxYaw;
       if (
         Math.abs(this.toolboxGroup.position.x - targetToolboxX) > 0.001 ||
-        Math.abs(this.toolboxGroup.position.y) > 0.001 ||
-        Math.abs(this.toolboxGroup.position.z - -0.58) > 0.001 ||
+        Math.abs(this.toolboxGroup.position.y - targetToolboxY) > 0.001 ||
+        Math.abs(this.toolboxGroup.position.z - targetToolboxZ) > 0.001 ||
         Math.abs(this.toolboxGroup.rotation.y - targetToolboxYaw) > 0.001
       ) {
         const tbRot = WORKSTATION_ITEM_ORIGIN_TRANSFORMS.toolbox.rotation;
-        this.toolboxGroup.position.set(targetToolboxX, 0, -0.58);
+        this.toolboxGroup.position.set(targetToolboxX, targetToolboxY, targetToolboxZ);
         this.toolboxGroup.rotation.set(tbRot.x, targetToolboxYaw, tbRot.z);
         this.toolboxGroup.updateMatrixWorld(true);
         changed = true;
@@ -36524,7 +36540,6 @@ export class WorkstationManager {
       this.toolboxProceduralBodyGroup.visible = false;
       changed = true;
     }
-    const hasCustomOrGlbToolbox = Boolean(tbCustomOverride || this.toolboxGlbModel);
     if (!hasCustomOrGlbToolbox) {
       this.toolboxProceduralBodyGroup.visible = false;
       this.toolboxGlbAnchor.visible = false;
@@ -38469,11 +38484,9 @@ export class WorkstationManager {
           if (Array.isArray(parsedBindings)) {
             let changedBindings = false;
             for (const entry of parsedBindings) {
-              if (
-                entry &&
-                (entry.targetId === 'primer_gallon' || entry.targetId === 'degreaser_bottle') &&
-                entry.transform
-              ) {
+              if (!entry || !entry.transform) continue;
+              const entryTargetId = entry.targetSceneId ?? entry.targetId;
+              if (entryTargetId === 'primer_gallon' || entryTargetId === 'degreaser_bottle') {
                 if (typeof entry.transform.posY === 'number' && entry.transform.posY !== 0) {
                   entry.transform.posY = 0;
                   changedBindings = true;
@@ -38481,6 +38494,13 @@ export class WorkstationManager {
                 if (typeof entry.transform.scale === 'number' && entry.transform.scale !== 1) {
                   entry.transform.scale = 1;
                   changedBindings = true;
+                }
+              } else if (entryTargetId === 'toolbox') {
+                for (const axis of ['posX', 'posY', 'posZ'] as const) {
+                  if (typeof entry.transform[axis] === 'number' && entry.transform[axis] !== 0) {
+                    entry.transform[axis] = 0;
+                    changedBindings = true;
+                  }
                 }
               }
             }
