@@ -15727,6 +15727,13 @@ export function initSceneEngine(
         }
       }
 
+      // Rolo isolado (sem galao na mao): pula o despejo invisivel e vai direto para a rolagem
+      // (isPrimerRollerEq ja implica eq3D !== 'primer_gallon')
+      if (isPrimerRollerEq && !isPrimerPouredOnFloor) {
+        isPrimerPouredOnFloor = true;
+        primerPouredPct = 100;
+      }
+
       // #region 1. Despejo Setorizado do Primer Epóxi (Kit Primer / Rolo Anti-Gota Unificado) — Zero-GC
       if (isUnifiedPrimerKitEq && !isPrimerPouredOnFloor) {
         if (primerGallonPickupCooldownSec > 0) {
