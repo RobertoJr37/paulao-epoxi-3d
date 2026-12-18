@@ -466,12 +466,43 @@ if (typeof window !== 'undefined') {
   window.nivelProfissional = 1;
 }
 
+export const TECNOPOXI_EDITION =
+  import.meta.env.VITE_EDITION === 'tecnopoxi_demo' ||
+  (import.meta.env.DEV &&
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('edition') === 'tecnopoxi_demo');
+
+const PARTNER_SCHOOL_ACCESS_STORAGE_KEY = 'epoxi_partner_school_access';
+const PRO_UNLOCKED_STORAGE_KEY = 'epoxi_pro_unlocked';
+const TECNOPOXI_CLASS_CODES = new Set(['TECNO-1912', 'TECNO1226']);
+const TECNOPOXI_CLASS_CODE_EXPIRY_MS = new Date(2026, 11, 26, 23, 59, 59, 999).getTime();
+
+export interface PartnerClassCodeValidationResult {
+  valid: boolean;
+  code: string;
+  message?: string;
+}
+
+export function validateTecnopoxiClassCode(
+  rawCode: string,
+  now: Date = new Date()
+): PartnerClassCodeValidationResult {
+  const normalized = rawCode.trim().toUpperCase();
+  if (!TECNOPOXI_CLASS_CODES.has(normalized)) {
+    return { valid: false, code: normalized, message: 'Código de turma inválido' };
+  }
+  if (now.getTime() > TECNOPOXI_CLASS_CODE_EXPIRY_MS) {
+    return { valid: false, code: normalized, message: 'Código de turma expirado' };
+  }
+  return { valid: true, code: normalized };
+}
+
 function getInitialAppMode(): AppMode {
   if (typeof window === 'undefined') return 'menu';
   const params = new URLSearchParams(window.location.search);
   const modeParam = params.get('mode');
   if (modeParam === 'sandbox') return 'sandbox';
-  if (modeParam === 'campaign') return 'campaign';
+  if (!TECNOPOXI_EDITION && modeParam === 'campaign') return 'campaign';
   if (params.get('autostart') === '1') return 'sandbox';
   return 'menu';
 }
@@ -2271,26 +2302,68 @@ export function App() {
     needsNextBatch: false,
   });
   const [completionModalDismissed, setCompletionModalDismissed] = useState<boolean>(false);
-  const [realismMode, setRealismModeState] = useState<RealismMode>(() => {
-    let resolved: RealismMode = 'guided';
+  const [hasPartnerSchoolAccess, setHasPartnerSchoolAccess] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return TECNOPOXI_EDITION;
     try {
-      const saved = window.localStorage.getItem('epoxi_realism_mode');
-      if (saved === 'guided' || saved === 'real_job') {
-        resolved = saved;
-      } else {
-        const current = getRealismMode();
-        resolved = current === 'guided' ? 'guided' : 'guided';
-      }
-    } catch {
-      const current = getRealismMode();
-      resolved = current === 'guided' || current === 'real_job' ? current : 'guided';
-    }
-    setRealismMode(resolved);
-    try {
-      window.localStorage.setItem('epoxi_realism_mode', resolved);
+      const saved = window.localStorage.getItem(PARTNER_SCHOOL_ACCESS_STORAGE_KEY);
+      if (saved === 'true' || saved === 'false') return saved === 'true';
     } catch {
       // Ignora erro de storage em ambiente restrito
     }
+    return TECNOPOXI_EDITION;
+  });
+  const [isProUnlocked, setIsProUnlocked] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return TECNOPOXI_EDITION;
+    try {
+      const saved = window.localStorage.getItem(PRO_UNLOCKED_STORAGE_KEY);
+      if (saved === 'true' || saved === 'false') return saved === 'true';
+    } catch {
+      // Ignora erro de storage em ambiente restrito
+    }
+    return TECNOPOXI_EDITION;
+  });
+  const [isTecnopoxiSettingsOpen, setIsTecnopoxiSettingsOpen] = useState<boolean>(false);
+  const [isTecnopoxiExitConfirmOpen, setIsTecnopoxiExitConfirmOpen] = useState<boolean>(false);
+  const [isTecnopoxiSessionExited, setIsTecnopoxiSessionExited] = useState<boolean>(false);
+  const [tecnopoxiClassCodeInput, setTecnopoxiClassCodeInput] = useState<string>('');
+  const [tecnopoxiClassCodeFeedback, setTecnopoxiClassCodeFeedback] = useState<{
+    valid: boolean;
+    text: string;
+  } | null>(null);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(
+        PARTNER_SCHOOL_ACCESS_STORAGE_KEY,
+        hasPartnerSchoolAccess ? 'true' : 'false'
+      );
+      window.localStorage.setItem(PRO_UNLOCKED_STORAGE_KEY, isProUnlocked ? 'true' : 'false');
+    } catch {
+      // Ignora erro de storage em ambiente restrito
+    }
+  }, [hasPartnerSchoolAccess, isProUnlocked]);
+  const [realismMode, setRealismModeState] = useState<RealismMode>(() => {
+    let resolved: RealismMode = 'guided';
+    if (!TECNOPOXI_EDITION) {
+      try {
+        const saved = window.localStorage.getItem('epoxi_realism_mode');
+        if (saved === 'guided' || saved === 'real_job') {
+          resolved = saved;
+        } else {
+          const current = getRealismMode();
+          resolved = current === 'guided' ? 'guided' : 'guided';
+        }
+      } catch {
+        const current = getRealismMode();
+        resolved = current === 'guided' || current === 'real_job' ? current : 'guided';
+      }
+      try {
+        window.localStorage.setItem('epoxi_realism_mode', resolved);
+      } catch {
+        // Ignora erro de storage em ambiente restrito
+      }
+    }
+    setRealismMode(resolved);
     return resolved;
   });
   const handleChangeRealismMode = useCallback((mode: RealismMode) => {
@@ -5354,6 +5427,7 @@ export function App() {
   }, []);
 
   const handleEnterPortfolio = useCallback(() => {
+    if (TECNOPOXI_EDITION) return;
     setAppMode('portfolio');
     setIsPortfolioHudHidden(false);
     setPortfolioSplitRatio(0);
@@ -5566,12 +5640,15 @@ export function App() {
 
     // #region Free Sim Configurator Auto-Open on Sandbox Entry
     setFreeSimSubstrate(undefined);
-    setIsFreeSimConfigOpen(true);
+    if (!TECNOPOXI_EDITION) {
+      setIsFreeSimConfigOpen(true);
+    }
     // #endregion
   }, [handleSplitChange, syncCampaignEngineConfig]);
 
   // #region Free Sim Configurator Handlers
   const handleOpenFreeSimConfig = useCallback(() => {
+    if (TECNOPOXI_EDITION) return;
     if (appModeRef.current !== 'sandbox') return;
     setIsDropMenuOpen(false);
     setIsPhoneOpen(false);
@@ -5679,13 +5756,28 @@ export function App() {
       const modeDesc = config.preppedBaseOnlyResin
         ? 'Base Pronta (Etapa 4 · Bancada 2:1)'
         : 'Fluxo Completo (Etapas 1 a 6)';
-      showToast(`🏠 ${roomLabelMap[config.roomId]} · ${substrateShortLabel} · ${modeDesc}`);
+      showToast(
+        TECNOPOXI_EDITION
+          ? `🎓 Box de Prática Tecnopoxi (35 m²) · ${substrateShortLabel} · ${modeDesc}`
+          : `🏠 ${roomLabelMap[config.roomId]} · ${substrateShortLabel} · ${modeDesc}`
+      );
     },
     [scheduleBeforeSnapshotCapture, showToast]
   );
+
+  const handleStartTecnopoxiTraining = useCallback(() => {
+    handleEnterSandbox();
+    handleConfirmFreeSimConfig({
+      roomId: 'oficina_garagem_35m2',
+      substrate: 'concrete',
+      preppedBaseOnlyResin: false,
+      initialVinyl3DPreset: 'ocean_reef_3d',
+    });
+  }, [handleConfirmFreeSimConfig, handleEnterSandbox]);
   // #endregion
 
   const handleEnterCampaign = useCallback(() => {
+    if (TECNOPOXI_EDITION) return;
     setAppMode('campaign');
     globalStartButtonGate.notifyToggle();
     setIsDropMenuOpen(false);
@@ -7344,6 +7436,247 @@ export function App() {
         onChange={handleLoadPaulaoGlbFile}
       />
       {appMode === 'menu' && (
+        TECNOPOXI_EDITION ? (
+          <div
+            data-testid="tecnopoxi-main-menu"
+            className="fixed inset-0 z-50 flex flex-col items-center justify-between px-4 py-6 sm:py-10 bg-slate-950 text-slate-100 overflow-y-auto"
+            style={{
+              backgroundImage:
+                'radial-gradient(circle at 50% 20%, rgba(14, 165, 233, 0.18), rgba(2, 6, 23, 0.96) 65%)',
+            }}
+          >
+            <div className="w-full max-w-2xl flex items-center justify-between gap-3">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/40 text-cyan-200 text-[11px] font-extrabold tracking-wide uppercase">
+                <span>Box de Prática Tecnopoxi · 35 m²</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="tecnopoxi-settings-btn"
+                  onClick={() => setIsTecnopoxiSettingsOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-white/15 text-slate-200 text-xs font-semibold cursor-pointer transition-colors"
+                >
+                  <Settings className="w-3.5 h-3.5 text-cyan-300" />
+                  <span>Configurações / Áudio</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="tecnopoxi-exit-btn"
+                  onClick={() => setIsTecnopoxiExitConfirmOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900/90 hover:bg-rose-950/70 border border-white/15 hover:border-rose-400/40 text-slate-300 hover:text-rose-200 text-xs font-semibold cursor-pointer transition-colors"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Sair</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="w-full max-w-2xl my-auto py-8 flex flex-col items-center text-center space-y-6">
+              <div className="space-y-2.5">
+                <span className="inline-block px-3 py-1 rounded-md bg-amber-500/15 border border-amber-400/40 text-amber-200 text-[11px] font-bold uppercase tracking-wider">
+                  {realismMode === 'guided'
+                    ? 'Modo Guiado Escolar · Auto-Stop 2:1 Ativo'
+                    : 'Modo Obra Real (Instrutor) · Precisão Manual'}
+                </span>
+                <h1 className="text-2xl sm:text-4xl font-black tracking-tight text-white">
+                  Paulão Epóxi 3D · Edição Treinamento Tecnopoxi
+                </h1>
+                <p className="text-xs sm:text-sm text-slate-300 max-w-xl mx-auto leading-relaxed">
+                  Ambiente homologado de treinamento técnico em oficina de 35 m²: preparação de substrato, balança 2:1, Double Potting, Pot Life e aplicação completa.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                data-testid="tecnopoxi-start-training-btn"
+                onClick={() => runMenuZoomTransition(handleStartTecnopoxiTraining)}
+                className="w-full max-w-xl py-4 px-6 rounded-2xl bg-gradient-to-r from-cyan-400 via-sky-400 to-emerald-400 hover:from-cyan-300 hover:to-emerald-300 text-slate-950 font-black text-sm sm:text-base tracking-wide shadow-[0_0_32px_rgba(34,211,238,0.35)] cursor-pointer transition-all hover:scale-[1.01] active:scale-[0.99]"
+              >
+                ▶ INICIAR TREINO PRÁTICO (MÓDULO 2:1 &amp; APLICAÇÃO)
+              </button>
+
+              <div className="flex flex-wrap items-center justify-center gap-2 text-[11px] text-slate-400">
+                <span className="px-2.5 py-1 rounded-lg bg-slate-900/80 border border-white/10">
+                  {hasPartnerSchoolAccess ? '✅ Acesso Escola Parceira Ativo' : '🔒 Acesso Padrão'}
+                </span>
+                <button
+                  type="button"
+                  data-testid="tecnopoxi-instructor-realism-toggle"
+                  onClick={() =>
+                    handleChangeRealismMode(realismMode === 'guided' ? 'real_job' : 'guided')
+                  }
+                  className="px-2.5 py-1 rounded-lg bg-slate-900/80 hover:bg-slate-800 border border-white/10 text-slate-300 hover:text-white cursor-pointer transition-colors"
+                >
+                  Instrutor: alternar para{' '}
+                  <strong className="text-amber-300">
+                    {realismMode === 'guided' ? 'Obra Real' : 'Modo Guiado'}
+                  </strong>
+                </button>
+              </div>
+            </div>
+
+            <div className="text-[11px] text-slate-500 text-center">
+              Edição Dedicada Treinamento Tecnopoxi · Sistema EpóxiPro 3D
+            </div>
+
+            {isTecnopoxiSettingsOpen && (
+              <div className="fixed inset-0 z-[120] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+                <div className="w-full max-w-md rounded-2xl bg-slate-900 border border-white/15 p-5 space-y-4 shadow-2xl">
+                  <div className="flex items-center justify-between">
+                    <h2 className="text-sm font-extrabold text-white">
+                      Configurações &amp; Áudio · Tecnopoxi
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => setIsTecnopoxiSettingsOpen(false)}
+                      className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+                      aria-label="Fechar configurações"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="space-y-3 text-xs">
+                    <div className="flex items-center justify-between p-3 rounded-xl bg-slate-950/70 border border-white/10">
+                      <span className="font-semibold text-slate-200">Áudio Geral</span>
+                      <button
+                        type="button"
+                        onClick={handleToggleAppAudio}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-white/15 text-slate-100 font-bold cursor-pointer"
+                      >
+                        {isAppAudioMuted ? (
+                          <>
+                            <VolumeX className="w-3.5 h-3.5 text-rose-400" />
+                            <span>Mudo</span>
+                          </>
+                        ) : (
+                          <>
+                            <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
+                            <span>Ativo</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    <div className="p-3 rounded-xl bg-slate-950/70 border border-white/10 space-y-2">
+                      <span className="font-semibold text-slate-200 block">Qualidade Gráfica</span>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {(['high', 'medium', 'low'] as GraphicsQualityPreset[]).map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => handleChangeGraphicsQuality(preset)}
+                            className={`py-1.5 rounded-lg border font-bold cursor-pointer ${
+                              graphicsQuality === preset
+                                ? 'bg-cyan-500/20 border-cyan-400 text-cyan-200'
+                                : 'bg-slate-900 border-white/10 text-slate-300'
+                            }`}
+                          >
+                            {preset === 'high' ? 'Alta' : preset === 'medium' ? 'Média' : 'Baixa'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="p-3 rounded-xl bg-slate-950/70 border border-white/10 space-y-2">
+                      <span className="font-semibold text-slate-200 block">
+                        Código de Turma (Validação Offline)
+                      </span>
+                      <div className="flex gap-2">
+                        <input
+                          type="text"
+                          value={tecnopoxiClassCodeInput}
+                          onChange={(e) => setTecnopoxiClassCodeInput(e.target.value)}
+                          placeholder="Ex: TECNO-1912"
+                          className="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-white/15 text-white placeholder:text-slate-500 uppercase"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const result = validateTecnopoxiClassCode(tecnopoxiClassCodeInput);
+                            if (result.valid) {
+                              setHasPartnerSchoolAccess(true);
+                              setIsProUnlocked(true);
+                              setTecnopoxiClassCodeFeedback({
+                                valid: true,
+                                text: `Turma ${result.code} validada com sucesso!`,
+                              });
+                            } else {
+                              setTecnopoxiClassCodeFeedback({
+                                valid: false,
+                                text: result.message || 'Código inválido',
+                              });
+                            }
+                          }}
+                          className="px-3 py-1.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold cursor-pointer"
+                        >
+                          Validar
+                        </button>
+                      </div>
+                      {tecnopoxiClassCodeFeedback && (
+                        <p
+                          className={`text-[11px] font-semibold ${
+                            tecnopoxiClassCodeFeedback.valid
+                              ? 'text-emerald-300'
+                              : 'text-rose-300'
+                          }`}
+                        >
+                          {tecnopoxiClassCodeFeedback.text}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {isTecnopoxiExitConfirmOpen && (
+              <div className="fixed inset-0 z-[120] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+                <div className="w-full max-w-sm rounded-2xl bg-slate-900 border border-white/15 p-5 space-y-4 shadow-2xl text-center">
+                  <h2 className="text-sm font-extrabold text-white">Encerrar Treinamento?</h2>
+                  <p className="text-xs text-slate-300">
+                    Deseja sair da sessão atual da Edição Treinamento Tecnopoxi?
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsTecnopoxiExitConfirmOpen(false)}
+                      className="flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsTecnopoxiExitConfirmOpen(false);
+                        setIsTecnopoxiSessionExited(true);
+                      }}
+                      className="flex-1 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-extrabold cursor-pointer"
+                    >
+                      Sair
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {isTecnopoxiSessionExited && (
+              <div className="fixed inset-0 z-[130] bg-slate-950 flex flex-col items-center justify-center p-6 text-center space-y-4">
+                <h2 className="text-lg font-black text-white">Sessão Encerrada</h2>
+                <p className="text-xs text-slate-400">
+                  Treinamento Tecnopoxi finalizado com segurança.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setIsTecnopoxiSessionExited(false)}
+                  className="px-4 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-extrabold cursor-pointer"
+                >
+                  Voltar ao Menu Tecnopoxi
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
         <div
           className="contents"
           ref={(el) => {
@@ -7366,10 +7699,11 @@ export function App() {
             onSelectPaulaoGlb={() => glbFileInputRef.current?.click()}
           />
         </div>
+        )
       )}
 
       {/* #region Showroom / Catalogo (PortfolioShowcaseBar) Suspense */}
-      {appMode === 'portfolio' && (
+      {!TECNOPOXI_EDITION && appMode === 'portfolio' && (
         <>
           <React.Suspense fallback={null}>
             <PortfolioShowcaseBar
@@ -7537,7 +7871,7 @@ export function App() {
       {/* =====================================================================
           3. MODO CAMPANHA v2 (CARREIRA DO PAULÃO — PRÓLOGO, ESCRITÓRIO, 5 OBRAS & LOJA)
          ===================================================================== */}
-      {appMode === 'campaign' && (
+      {!TECNOPOXI_EDITION && appMode === 'campaign' && (
         <>
           {/* #region Campaign Prologue Modal Suspense */}
           {campaignPhase === 'prologue' && (
@@ -7786,6 +8120,7 @@ export function App() {
                   </button>
 
                   {/* 2. Card Especificação Ativa + Botão Showroom, Catálogo & Orçamento */}
+                  {!TECNOPOXI_EDITION && (
                   <div className="p-3 rounded-xl bg-white/[0.04] border border-white/10 space-y-2">
                     <div className="flex items-center justify-between gap-2 text-[11px]">
                       <span className="text-slate-400 font-medium">Especificação Ativa</span>
@@ -7814,6 +8149,7 @@ export function App() {
                       <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
                     </button>
                   </div>
+                  )}
 
                   {/* 3. REINICIAR ESTA OBRA */}
                   <button
@@ -7830,8 +8166,22 @@ export function App() {
                     <span>Reiniciar Esta Obra</span>
                   </button>
 
-                  {/* 4. CONFIGURAR NOVA OBRA (no Simulador Livre: abre o FreeSimConfiguratorModal completo) */}
-                  {appMode === 'sandbox' ? (
+                  {/* 4. CONFIGURAR NOVA OBRA (oculto na Edição Tecnopoxi; instrutor recebe alternância discreta de realismo) */}
+                  {TECNOPOXI_EDITION ? (
+                    <div className="p-2.5 rounded-xl bg-white/[0.04] border border-white/10 flex items-center justify-between gap-2 text-[11px]">
+                      <span className="text-slate-300 font-semibold">Modo Instrutor</span>
+                      <button
+                        type="button"
+                        data-testid="pause-tecnopoxi-realism-toggle"
+                        onClick={() =>
+                          handleChangeRealismMode(realismMode === 'guided' ? 'real_job' : 'guided')
+                        }
+                        className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-white/15 text-cyan-200 font-bold cursor-pointer"
+                      >
+                        {realismMode === 'guided' ? 'Guiado (Padrão)' : 'Obra Real'}
+                      </button>
+                    </div>
+                  ) : appMode === 'sandbox' ? (
                     <button
                       type="button"
                       data-testid="free-sim-config-toggle-btn"
@@ -8438,7 +8788,17 @@ export function App() {
                         </span>
                       )}
                     </div>
-                    {realismMode === 'real_job' && (
+                    {TECNOPOXI_EDITION && (
+                  <div
+                    data-testid="laudo-tecnopoxi-seal"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500/15 border border-cyan-400/60 text-cyan-200 text-xs font-extrabold tracking-wide"
+                  >
+                    <span aria-hidden="true">🎓</span>
+                    <span>Treinamento Concluído — Padrão Tecnopoxi</span>
+                  </div>
+                )}
+
+                {realismMode === 'real_job' && (
                       <div
                         data-testid="stage6-real-job-seal"
                         className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-400/45 text-amber-200 text-[10px] font-extrabold tracking-wide"
@@ -9176,6 +9536,16 @@ export function App() {
                   </div>
                 </div>
 
+                {TECNOPOXI_EDITION && (
+                  <div
+                    data-testid="laudo-tecnopoxi-seal"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500/15 border border-cyan-400/60 text-cyan-200 text-xs font-extrabold tracking-wide"
+                  >
+                    <span aria-hidden="true">🎓</span>
+                    <span>Treinamento Concluído — Padrão Tecnopoxi</span>
+                  </div>
+                )}
+
                 {realismMode === 'real_job' && (
                   <div
                     data-testid="laudo-real-job-seal"
@@ -9304,7 +9674,7 @@ export function App() {
                     }}
                     className="flex-1 py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-white/15 font-bold text-xs cursor-pointer transition-colors"
                   >
-                    Resetar Cômodo
+                    {TECNOPOXI_EDITION ? 'Treinar Novamente' : 'Resetar Cômodo'}
                   </button>
                 </div>
 
@@ -10106,7 +10476,7 @@ export function App() {
       {/* #endregion */}
 
       {/* #region Free Sim Configurator Modal */}
-      {appMode === 'sandbox' && isFreeSimConfigOpen && (
+      {!TECNOPOXI_EDITION && appMode === 'sandbox' && isFreeSimConfigOpen && (
         <div className="contents" ref={freeSimSlotWrapperRef}>
           <React.Suspense fallback={null}>
             <FreeSimConfiguratorModal
