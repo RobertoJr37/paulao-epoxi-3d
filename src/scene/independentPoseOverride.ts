@@ -18,6 +18,24 @@ const _indepResult: {
   entry: UniversalContextCalibrationEntry | null;
 } = { active: false, contextId: '3p_right_hand', entry: null };
 
+let _lastActionReach01 = 1;
+let _activeEntryRef: UniversalContextCalibrationEntry | null = null;
+let _baseLeftElbowFlex = 0;
+let _baseRightElbowFlex = 0;
+let _baseLeftArmPosZ = 0;
+let _baseRightArmPosZ = 0;
+let _baseTorsoPitch = 0;
+
+function restoreActiveEntryBasePose(): void {
+  if (!_activeEntryRef) return;
+  _activeEntryRef.bodyPose.leftArmJoints.elbowFlex = _baseLeftElbowFlex;
+  _activeEntryRef.bodyPose.rightArmJoints.elbowFlex = _baseRightElbowFlex;
+  _activeEntryRef.leftArmPos.z = _baseLeftArmPosZ;
+  _activeEntryRef.rightArmPos.z = _baseRightArmPosZ;
+  _activeEntryRef.bodyPose.torsoPelvis.torsoPitch = _baseTorsoPitch;
+  _activeEntryRef = null;
+}
+
 function safeFinite(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 }
@@ -29,6 +47,8 @@ export function resolveIndependentPoseContext(
   isLivePreview: boolean,
   livePreviewCtx: UniversalCalibrationContextId
 ): typeof _indepResult {
+  restoreActiveEntryBasePose();
+
   if (!itemId) {
     _indepResult.active = false;
     _indepResult.contextId = '3p_right_hand';
@@ -44,6 +64,23 @@ export function resolveIndependentPoseContext(
 
   const entry = getUniversalItemContextCalibration(itemId, ctx);
   if (entry?.independentPoseOverride === true) {
+    if (!isLivePreview && isActionActive && ctx === '3p_two_hands') {
+      const pull01 = 1 - THREE.MathUtils.clamp(_lastActionReach01, 0, 1);
+      _activeEntryRef = entry;
+      _baseLeftElbowFlex = safeFinite(entry.bodyPose.leftArmJoints.elbowFlex, 0);
+      _baseRightElbowFlex = safeFinite(entry.bodyPose.rightArmJoints.elbowFlex, 0);
+      _baseLeftArmPosZ = safeFinite(entry.leftArmPos.z, 0);
+      _baseRightArmPosZ = safeFinite(entry.rightArmPos.z, 0);
+      _baseTorsoPitch = safeFinite(entry.bodyPose.torsoPelvis.torsoPitch, 0);
+
+      if (pull01 > 0) {
+        entry.bodyPose.leftArmJoints.elbowFlex = _baseLeftElbowFlex + 34 * pull01;
+        entry.bodyPose.rightArmJoints.elbowFlex = _baseRightElbowFlex + 34 * pull01;
+        entry.leftArmPos.z = _baseLeftArmPosZ - 0.24 * pull01;
+        entry.rightArmPos.z = _baseRightArmPosZ - 0.24 * pull01;
+        entry.bodyPose.torsoPelvis.torsoPitch = _baseTorsoPitch - 8 * pull01;
+      }
+    }
     _indepResult.active = true;
     _indepResult.contextId = ctx;
     _indepResult.entry = entry;
@@ -99,7 +136,9 @@ export function applyIndependentObjectPostPass(
 
   if (isActionActive && mesh.parent) {
     const reach01 = THREE.MathUtils.clamp(Number.isFinite(actionReach01) ? actionReach01 : 1, 0, 1);
-    const sweepMeters = (reach01 - 1.0) * 0.52;
+    _lastActionReach01 = reach01;
+    const amp = safeFinite(entry.actionDynamics?.amplitude, 1) || 1;
+    const sweepMeters = (reach01 - 1.0) * 0.78 * amp;
     if (Math.abs(sweepMeters) > 1e-4) {
       if (characterRoot) {
         characterRoot.getWorldDirection(_worldSweepDir);
@@ -117,5 +156,7 @@ export function applyIndependentObjectPostPass(
       _localSweepOffset.copy(_worldSweepDir).applyQuaternion(_parentWorldQuatInv);
       mesh.position.add(_localSweepOffset);
     }
+  } else {
+    _lastActionReach01 = 1;
   }
 }
