@@ -12771,7 +12771,9 @@ void main() {`
     pullDirRef: new THREE.Vector3(0, 0, -1),
     rightPole0Ref: new THREE.Vector3(-0.35, -0.85, -0.40),
     gLocalTool: new THREE.Vector3(),
-    drumLocalTool: new THREE.Vector3(0, -0.88, 0),
+    drumLocalTool: new THREE.Vector3(0, -1.42, 0.045),
+    drumTargetFloorHeightM: 0.046,
+    tiltSign: 1,
     qL0Tool: new THREE.Quaternion(),
     leftPlaneNormalRef: new THREE.Vector3(1, 0, 0),
     leftPole0Ref: new THREE.Vector3(0, -1, 0),
@@ -12857,6 +12859,123 @@ void main() {`
   let roloLowerBlend = 0;
   let indepRoloPullElapsedSec = 0;
   let indepRoloGatedPhase01 = 0;
+  let primerGallonDroppedFromKit = false;
+  let lastIndepTransitionRightId: string | null = null;
+  let lastIndepTransitionLeftId: string | null = null;
+  let lastIndepTransitionCtxId: string | null = null;
+
+  const invalidateIndepTwoHandPullCache = (): void => {
+    indepPullCache.valid = false;
+    indepPullCache.capturedWhileWalking = false;
+    indepPullCache.itemId = '';
+    indepPullCache.sig = NaN;
+    indepPullCache.tiltSign = 1;
+  };
+
+  const resetEquippedToolMeshToSocketBaseZeroGc = (mesh: THREE.Object3D | null): void => {
+    if (!mesh) return;
+    const bPos = mesh.userData.__baseSocketPos as THREE.Vector3 | undefined;
+    const bQuat = mesh.userData.__baseSocketQuat as THREE.Quaternion | undefined;
+    const bScale = mesh.userData.__baseSocketScale as number | undefined;
+    if (bPos) {
+      mesh.position.copy(bPos);
+    }
+    if (bQuat) {
+      mesh.quaternion.copy(bQuat);
+    }
+    if (typeof bScale === 'number' && Number.isFinite(bScale) && bScale > 1e-4) {
+      mesh.scale.setScalar(bScale);
+    }
+  };
+
+  const resetContainerToRollerResidualState = (): void => {
+    invalidateIndepTwoHandPullCache();
+    roloLowerBlend = 0;
+    indepRoloSurgeBlend = 0;
+    indepRoloPullElapsedSec = 0;
+    indepRoloGatedPhase01 = 0;
+    indepLastActiveLongitudinalM = 0;
+    indepPrevCyclePhase = 0;
+    indepPullDirBlend01 = 1;
+    liquidPrimerPourBlend = 0;
+    primerPuttyPourWeight = 0;
+    primerPuttyPourTilt = 0;
+    primerPuttyCyclePhase = 0;
+    primerPuttySubPhaseTime = 0;
+    primerPuttyActivePhase = 'idle';
+    primerPuttyPrevPhase = 'idle';
+    primerGallonFloorBlend = 0;
+    primerTrowelFloorBlend = 0;
+    primerTrowelPlaceReach = 0;
+    primerGallonPlaceReach = 0;
+    pourTransferBlend = 0;
+    floorPourBlend = 0;
+    twoHandCarryBlend = 0;
+    heavyEffortBlend = 0;
+    kneelWorkBlend = 0;
+    kneelWorkLatched = false;
+    crouchWorkActive = false;
+    crouchWorkWatchdog = 0;
+    glbCrouchBlend = 0;
+    floorPickupAnimElapsed = -1;
+    floorPlaceAnimElapsed = -1;
+    if (
+      paulaoGroup.userData.puttyPhase === 'pour' &&
+      leftEquippedTool3DId !== 'primer_gallon' &&
+      leftEquippedTool3DId !== 'primer_putty'
+    ) {
+      paulaoGroup.userData.puttyPhase = 'idle';
+      paulaoGroup.userData.puttyProgress = 0;
+      paulaoGroup.userData.isApplyingPutty = false;
+    }
+    resetEquippedToolMeshToSocketBaseZeroGc(equippedTool3DMesh);
+  };
+
+  const applyCleanTwoHandCalibrationPreBaseline = (resetLegsAndHips: boolean): void => {
+    if (!glbProceduralRig) return;
+    const rig = glbProceduralRig;
+    if (resetLegsAndHips) {
+      resetAllRigBonesToRest(rig);
+    } else {
+      resetBoneEntryToRest(rig.spine);
+      resetBoneEntryToRest(rig.spine1);
+      resetBoneEntryToRest(rig.spine2);
+      resetBoneEntryToRest(rig.neck);
+      resetBoneEntryToRest(rig.head);
+      resetArmAndHandBonesToRest(rig);
+    }
+    // Baseline estatico 100% identico ao Preview F9 de rolo_primer (toolHoldBlend=1, twoHandCarryBlend=0, zero despejo/galao)
+    if (rig.rightArm) {
+      applyBoneCharacterDelta(
+        rig.rightArm,
+        rig.rightArmRestPitchFix - 0.28,
+        0.16,
+        rig.rightArmRelaxRad - 0.09
+      );
+    }
+    if (rig.rightForeArm) {
+      rig.rightForeArm.bone.quaternion.copy(rig.rightForeArm.restQuat);
+      glbTempQuatA.setFromAxisAngle(rig.rightElbowFlexAxis, 0.94);
+      rig.rightForeArm.bone.quaternion.premultiply(glbTempQuatA);
+    }
+    if (!(glbHasClips && glbMixer)) {
+      if (rig.leftArm) {
+        applyBoneCharacterDelta(
+          rig.leftArm,
+          rig.leftArmRestPitchFix,
+          0,
+          -rig.leftArmRelaxRad + 0.035
+        );
+      }
+      if (rig.leftForeArm) {
+        const minIdleLeftElbow = Math.max(-0.32, -rig.leftForeArmRestBendRad + 0.04);
+        const idleLeftElbow = Math.max(minIdleLeftElbow, 0.08 - rig.leftForeArmRestBendRad);
+        rig.leftForeArm.bone.quaternion.copy(rig.leftForeArm.restQuat);
+        glbTempQuatA.setFromAxisAngle(rig.leftElbowFlexAxis, idleLeftElbow);
+        rig.leftForeArm.bone.quaternion.premultiply(glbTempQuatA);
+      }
+    }
+  };
 
   const computeIndependentTwoHandBaseSignature = (
     e: UniversalContextCalibrationEntry
@@ -13120,63 +13239,40 @@ void main() {`
     indepIkToolInvMat.copy(toolMesh.matrixWorld).invert();
     indepPullCache.gLocalTool.copy(indepIkWristL).applyMatrix4(indepIkToolInvMat);
 
-    // Captura Zero-GC do ponto inferior central do tambor do rolo em coordenadas locais de toolMesh
-    let minDrumWorldY = Infinity;
-    let scanTop = 0;
-    indepDrumScanStack[scanTop++] = toolMesh;
-    while (scanTop > 0) {
-      const node = indepDrumScanStack[--scanTop];
-      indepDrumScanStack[scanTop] = null;
-      if (!node) continue;
-      const asMesh = node as THREE.Mesh;
-      if (asMesh.isMesh && asMesh.geometry) {
-        if (!asMesh.geometry.boundingBox) {
-          asMesh.geometry.computeBoundingBox();
-        }
-        const bb = asMesh.geometry.boundingBox;
-        if (bb) {
-          for (let ci = 0; ci < 8; ci++) {
-            const cx = (ci & 1) === 0 ? bb.min.x : bb.max.x;
-            const cy = (ci & 2) === 0 ? bb.min.y : bb.max.y;
-            const cz = (ci & 4) === 0 ? bb.min.z : bb.max.z;
-            indepIkDrumCornerWorld.set(cx, cy, cz).applyMatrix4(asMesh.matrixWorld);
-            if (indepIkDrumCornerWorld.distanceToSquared(indepIkWristR) > 0.16) {
-              if (indepIkDrumCornerWorld.y < minDrumWorldY) {
-                minDrumWorldY = indepIkDrumCornerWorld.y;
-              }
-            }
-          }
-        }
-      }
-      const children = node.children;
-      for (let k = 0; k < children.length && scanTop < indepDrumScanStack.length; k++) {
-        indepDrumScanStack[scanTop++] = children[k];
-      }
-    }
-
-    if (Number.isFinite(minDrumWorldY)) {
-      indepIkDrumBottomAvg.set(0, 0, 0);
-      let drumSampleCount = 0;
-      scanTop = 0;
+    // Captura Zero-GC do centro/base do tambor do rolo em coordenadas locais de toolMesh
+    const namedRollerDrum =
+      toolMesh.getObjectByName('primer_roller_drum') ||
+      toolMesh.getObjectByName('spiked_roller_drum');
+    if (namedRollerDrum) {
+      namedRollerDrum.updateWorldMatrix(true, false);
+      namedRollerDrum.getWorldPosition(indepIkDrumWorld);
+      indepPullCache.drumLocalTool.copy(indepIkDrumWorld).applyMatrix4(indepIkToolInvMat);
+      indepPullCache.drumTargetFloorHeightM = 0.046;
+    } else {
+      let minDrumWorldY = Infinity;
+      let scanTop = 0;
       indepDrumScanStack[scanTop++] = toolMesh;
       while (scanTop > 0) {
         const node = indepDrumScanStack[--scanTop];
         indepDrumScanStack[scanTop] = null;
         if (!node) continue;
         const asMesh = node as THREE.Mesh;
-        if (asMesh.isMesh && asMesh.geometry && asMesh.geometry.boundingBox) {
+        if (asMesh.isMesh && asMesh.geometry) {
+          if (!asMesh.geometry.boundingBox) {
+            asMesh.geometry.computeBoundingBox();
+          }
           const bb = asMesh.geometry.boundingBox;
-          for (let ci = 0; ci < 8; ci++) {
-            const cx = (ci & 1) === 0 ? bb.min.x : bb.max.x;
-            const cy = (ci & 2) === 0 ? bb.min.y : bb.max.y;
-            const cz = (ci & 4) === 0 ? bb.min.z : bb.max.z;
-            indepIkDrumCornerWorld.set(cx, cy, cz).applyMatrix4(asMesh.matrixWorld);
-            if (
-              indepIkDrumCornerWorld.distanceToSquared(indepIkWristR) > 0.16 &&
-              indepIkDrumCornerWorld.y <= minDrumWorldY + 0.045
-            ) {
-              indepIkDrumBottomAvg.add(indepIkDrumCornerWorld);
-              drumSampleCount++;
+          if (bb) {
+            for (let ci = 0; ci < 8; ci++) {
+              const cx = (ci & 1) === 0 ? bb.min.x : bb.max.x;
+              const cy = (ci & 2) === 0 ? bb.min.y : bb.max.y;
+              const cz = (ci & 4) === 0 ? bb.min.z : bb.max.z;
+              indepIkDrumCornerWorld.set(cx, cy, cz).applyMatrix4(asMesh.matrixWorld);
+              if (indepIkDrumCornerWorld.distanceToSquared(indepIkWristR) > 0.16) {
+                if (indepIkDrumCornerWorld.y < minDrumWorldY) {
+                  minDrumWorldY = indepIkDrumCornerWorld.y;
+                }
+              }
             }
           }
         }
@@ -13185,17 +13281,52 @@ void main() {`
           indepDrumScanStack[scanTop++] = children[k];
         }
       }
-      if (drumSampleCount > 0) {
-        indepPullCache.drumLocalTool
-          .copy(indepIkDrumBottomAvg)
-          .divideScalar(drumSampleCount)
-          .applyMatrix4(indepIkToolInvMat);
+
+      if (Number.isFinite(minDrumWorldY)) {
+        indepIkDrumBottomAvg.set(0, 0, 0);
+        let drumSampleCount = 0;
+        scanTop = 0;
+        indepDrumScanStack[scanTop++] = toolMesh;
+        while (scanTop > 0) {
+          const node = indepDrumScanStack[--scanTop];
+          indepDrumScanStack[scanTop] = null;
+          if (!node) continue;
+          const asMesh = node as THREE.Mesh;
+          if (asMesh.isMesh && asMesh.geometry && asMesh.geometry.boundingBox) {
+            const bb = asMesh.geometry.boundingBox;
+            for (let ci = 0; ci < 8; ci++) {
+              const cx = (ci & 1) === 0 ? bb.min.x : bb.max.x;
+              const cy = (ci & 2) === 0 ? bb.min.y : bb.max.y;
+              const cz = (ci & 4) === 0 ? bb.min.z : bb.max.z;
+              indepIkDrumCornerWorld.set(cx, cy, cz).applyMatrix4(asMesh.matrixWorld);
+              if (
+                indepIkDrumCornerWorld.distanceToSquared(indepIkWristR) > 0.16 &&
+                indepIkDrumCornerWorld.y <= minDrumWorldY + 0.045
+              ) {
+                indepIkDrumBottomAvg.add(indepIkDrumCornerWorld);
+                drumSampleCount++;
+              }
+            }
+          }
+          const children = node.children;
+          for (let k = 0; k < children.length && scanTop < indepDrumScanStack.length; k++) {
+            indepDrumScanStack[scanTop++] = children[k];
+          }
+        }
+        if (drumSampleCount > 0) {
+          indepPullCache.drumLocalTool
+            .copy(indepIkDrumBottomAvg)
+            .divideScalar(drumSampleCount)
+            .applyMatrix4(indepIkToolInvMat);
+        } else {
+          indepPullCache.drumLocalTool.set(0, -1.42, 0.045);
+        }
       } else {
-        indepPullCache.drumLocalTool.set(0, -0.88, 0);
+        indepPullCache.drumLocalTool.set(0, -1.42, 0.045);
       }
-    } else {
-      indepPullCache.drumLocalTool.set(0, -0.88, 0);
+      indepPullCache.drumTargetFloorHeightM = 0.036;
     }
+    indepPullCache.tiltSign = 1;
 
     leftHandBone.getWorldQuaternion(indepIkHandWorldQ);
     indepIkToolQuatInv.copy(indepIkToolQuat).invert();
@@ -13334,7 +13465,10 @@ void main() {`
       indepIkTiltAxisWorld.set(-indepIkPullDirWorld.z, 0, indepIkPullDirWorld.x);
       if (indepIkTiltAxisWorld.lengthSq() > 1e-6) {
         indepIkTiltAxisWorld.normalize();
-        indepIkLowerTiltQuat.setFromAxisAngle(indepIkTiltAxisWorld, 0.32 * lowerAlpha);
+        indepIkLowerTiltQuat.setFromAxisAngle(
+          indepIkTiltAxisWorld,
+          0.32 * lowerAlpha * indepPullCache.tiltSign
+        );
         indepIkTiltedGripWorld.applyQuaternion(indepIkLowerTiltQuat);
       }
     }
@@ -13453,15 +13587,26 @@ void main() {`
       syncRightHandSocketWorldScale();
       toolMesh.updateMatrixWorld(true);
 
-      // Aterrissagem fechada Zero-GC do tambor branco no piso (y ~ floorY + 0.036 m) antes e durante toda a puxada
+      // Aterrissagem fechada Zero-GC do tambor branco no piso (y ~ floorY + 0.036..0.046 m) antes e durante toda a puxada,
+      // com verificacao de sinal real para garantir rotacao estritamente para FRENTE e para BAIXO (nunca para cima)
       if (lowerAlpha > 0.001) {
         rightHandBone.getWorldPosition(indepIkActualWristR);
         indepIkDrumWorld.copy(indepPullCache.drumLocalTool).applyMatrix4(toolMesh.matrixWorld);
         indepIkDrumVec.subVectors(indepIkDrumWorld, indepIkActualWristR);
+        indepIkFwdWorld.set(0, 0, 1).applyQuaternion(indepIkPivotQuat);
+        indepIkFwdWorld.y = 0;
+        const fwdProj =
+          indepIkDrumVec.x * indepIkFwdWorld.x + indepIkDrumVec.z * indepIkFwdWorld.z;
         const horizLen = Math.hypot(indepIkDrumVec.x, indepIkDrumVec.z);
         const fullLen = indepIkDrumVec.length();
-        const targetDrumY = indepIkRootPos.y + 0.036;
-        if (horizLen > 0.08 && fullLen > 0.15 && indepIkDrumWorld.y > targetDrumY) {
+        const targetDrumY = indepIkRootPos.y + indepPullCache.drumTargetFloorHeightM;
+        if (
+          horizLen > 0.08 &&
+          fullLen > 0.15 &&
+          fwdProj > 0.02 &&
+          indepIkDrumVec.y < 0.05 &&
+          indepIkDrumWorld.y > targetDrumY
+        ) {
           indepIkTiltAxisWorld.set(
             indepIkDrumVec.z / horizLen,
             0,
@@ -13476,7 +13621,12 @@ void main() {`
           const thetaFull = THREE.MathUtils.clamp(phi0 - Math.asin(sinGoal), 0, 0.72);
           const theta = thetaFull * lowerAlpha;
           if (theta > 1e-5) {
-            indepIkLowerTiltQuat.setFromAxisAngle(indepIkTiltAxisWorld, theta);
+            const prevDrumY = indepIkDrumWorld.y;
+            indepIkLowerTiltQuat.setFromAxisAngle(
+              indepIkTiltAxisWorld,
+              theta * indepPullCache.tiltSign
+            );
+            indepIkTargetRQuatWorld.copy(indepIkPivotQuat).multiply(indepPullCache.qR0Ref);
             indepIkTargetRQuatWorld.premultiply(indepIkLowerTiltQuat);
             rightForeArmBone.getWorldQuaternion(indepIkParentQuatInv).invert();
             rightHandBone.quaternion
@@ -13485,6 +13635,27 @@ void main() {`
             rightHandBone.updateMatrixWorld(true);
             syncRightHandSocketWorldScale();
             toolMesh.updateMatrixWorld(true);
+
+            // Verificacao Zero-GC do sentido real de rotacao no socket/cabo: se subiu em vez de descer, inverte o sinal imediatamente
+            indepIkDrumCornerWorld
+              .copy(indepPullCache.drumLocalTool)
+              .applyMatrix4(toolMesh.matrixWorld);
+            if (indepIkDrumCornerWorld.y > prevDrumY + 1e-4) {
+              indepPullCache.tiltSign = -indepPullCache.tiltSign;
+              indepIkLowerTiltQuat.setFromAxisAngle(
+                indepIkTiltAxisWorld,
+                theta * indepPullCache.tiltSign
+              );
+              indepIkTargetRQuatWorld.copy(indepIkPivotQuat).multiply(indepPullCache.qR0Ref);
+              indepIkTargetRQuatWorld.premultiply(indepIkLowerTiltQuat);
+              rightForeArmBone.getWorldQuaternion(indepIkParentQuatInv).invert();
+              rightHandBone.quaternion
+                .copy(indepIkParentQuatInv)
+                .multiply(indepIkTargetRQuatWorld);
+              rightHandBone.updateMatrixWorld(true);
+              syncRightHandSocketWorldScale();
+              toolMesh.updateMatrixWorld(true);
+            }
           }
         }
       }
@@ -15479,6 +15650,7 @@ void main() {`
       (rawNormalized === 'primer_putty' || rawNormalized === 'desempenadeira');
     const isPrimerKit =
       allowDualKitPairing &&
+      !primerGallonDroppedFromKit &&
       (rawNormalized === 'primer_gallon' || rawNormalized === 'rolo_primer');
     const normalized = isPuttyKit
       ? 'desempenadeira'
@@ -21006,6 +21178,20 @@ void main() {`
         (currentTool as string) === 'primer_roller'
           ? 'rolo_primer'
           : 'rolo_quebra_bolhas';
+      if (
+        resolvedRoller === 'rolo_primer' &&
+        (activeDualKitLeftItem === 'primer_gallon' ||
+          leftEquippedTool3DId === 'primer_gallon' ||
+          paulaoGroup.userData.leftEquippedItemId === null ||
+          paulaoGroup.userData.leftEquippedItemId === '')
+      ) {
+        primerGallonDroppedFromKit = true;
+        activeDualKitLeftItem = null;
+        leftEquippedWorkstationItem = null;
+        paulaoGroup.userData.leftEquippedItemId = null;
+        equipLeftTool3D(null);
+        resetContainerToRollerResidualState();
+      }
       equippedWorkstationItem = resolvedRoller;
       paulaoGroup.userData.equippedItemId = resolvedRoller;
       currentPaulaoState = 'applying_roller';
@@ -21196,9 +21382,34 @@ void main() {`
   };
 
   paulaoGroup.userData.setLeftEquippedWorkstationItem = (itemId: string | null) => {
+    const wasHoldingPrimerGallonLeft =
+      activeDualKitLeftItem === 'primer_gallon' ||
+      leftEquippedTool3DId === 'primer_gallon' ||
+      leftEquippedWorkstationItem === 'primer_gallon';
     leftEquippedWorkstationItem = itemId;
     paulaoGroup.userData.leftEquippedItemId = itemId;
+    if (itemId === 'primer_gallon') {
+      primerGallonDroppedFromKit = false;
+    } else if (!itemId && (wasHoldingPrimerGallonLeft || equippedTool3DId === 'rolo_primer')) {
+      primerGallonDroppedFromKit = true;
+      activeDualKitLeftItem = null;
+      if (equippedWorkstationItem === 'primer_gallon') {
+        equippedWorkstationItem = 'rolo_primer';
+      }
+      if (paulaoGroup.userData.equippedItemId === 'primer_gallon') {
+        paulaoGroup.userData.equippedItemId = 'rolo_primer';
+      }
+      if ((currentTool as string) === 'primer_gallon') {
+        currentTool = 'rolo_primer' as ToolType;
+        paulaoGroup.userData.currentTool = 'rolo_primer';
+      }
+    }
     equipLeftTool3D(itemId);
+    if (!itemId && (wasHoldingPrimerGallonLeft || equippedTool3DId === 'rolo_primer')) {
+      pickupDropTimer = 0;
+      paulaoGroup.userData.pickupDropTimer = 0;
+      resetContainerToRollerResidualState();
+    }
   };
 
   paulaoGroup.userData.setEquippedWorkstationItem = (itemId: string | null) => {
@@ -21316,15 +21527,40 @@ void main() {`
       itemId === 'rolo_anti_gota' ||
       itemId === 'primer_roller'
     ) {
+      const isRollerOnlySwitch =
+        itemId !== 'primer_gallon' &&
+        (activeDualKitLeftItem === 'primer_gallon' ||
+          leftEquippedTool3DId === 'primer_gallon' ||
+          primerGallonDroppedFromKit ||
+          paulaoGroup.userData.leftEquippedItemId === null ||
+          paulaoGroup.userData.leftEquippedItemId === '');
       vacuumFSMState = 'LIVRE';
-      currentTool = 'primer_gallon' as ToolType;
       currentPaulaoState = 'applying_roller';
       paulaoGroup.userData.paulaoState = 'applying_roller';
-      paulaoGroup.userData.currentTool = 'primer_gallon';
       paulaoGroup.userData.selectedToolbarTool = itemId;
       paulaoGroup.userData.vacuumFSMState = 'LIVRE';
       paulaoGroup.userData.speedMultiplier = 1.0;
-      equipTool3D('primer_gallon');
+      if (isRollerOnlySwitch) {
+        primerGallonDroppedFromKit = true;
+        activeDualKitLeftItem = null;
+        leftEquippedWorkstationItem = null;
+        paulaoGroup.userData.leftEquippedItemId = null;
+        equippedWorkstationItem = 'rolo_primer';
+        paulaoGroup.userData.equippedItemId = 'rolo_primer';
+        currentTool = 'rolo_primer' as ToolType;
+        paulaoGroup.userData.currentTool = 'rolo_primer';
+        pickupDropTimer = 0;
+        paulaoGroup.userData.pickupDropTimer = 0;
+        equipLeftTool3D(null);
+        equipTool3D('rolo_primer', undefined, false);
+        resetContainerToRollerResidualState();
+      } else {
+        primerGallonDroppedFromKit = false;
+        currentTool = 'primer_gallon' as ToolType;
+        paulaoGroup.userData.currentTool = 'primer_gallon';
+        equipTool3D('primer_gallon');
+        invalidateIndepTwoHandPullCache();
+      }
     } else if (itemId === 'espatula_acabamento') {
       vacuumFSMState = 'LIVRE';
       currentTool = 'spatu10';
@@ -23023,6 +23259,28 @@ void main() {`
         Boolean(leftEquippedWorkstationItem || paulaoGroup.userData.leftEquippedItemId) ||
         String(equippedWorkstationItem || paulaoGroup.userData.equippedItemId || currentTool || '').trim().length > 0;
 
+      // Detecta soltura externa de primer_gallon via userData para transicao limpa galao -> rolo_primer
+      if (
+        activeDualKitLeftItem === 'primer_gallon' &&
+        (paulaoGroup.userData.leftEquippedItemId === null ||
+          paulaoGroup.userData.leftEquippedItemId === '' ||
+          leftEquippedWorkstationItem === null)
+      ) {
+        primerGallonDroppedFromKit = true;
+        activeDualKitLeftItem = null;
+        leftEquippedWorkstationItem = null;
+        if (equippedWorkstationItem === 'primer_gallon') {
+          equippedWorkstationItem = 'rolo_primer';
+        }
+        if (paulaoGroup.userData.equippedItemId === 'primer_gallon') {
+          paulaoGroup.userData.equippedItemId = 'rolo_primer';
+        }
+        if ((currentTool as string) === 'primer_gallon') {
+          currentTool = 'rolo_primer' as ToolType;
+          paulaoGroup.userData.currentTool = 'rolo_primer';
+        }
+      }
+
       // Sincroniza o modelo 3D no rightHandSocket com a ferramenta/balde equipado no estado atual
       const explicitRightId =
         typeof paulaoGroup.userData.rightEquippedItemId === 'string'
@@ -23042,7 +23300,9 @@ void main() {`
           : rawEquippedId === 'primer_putty' || normalizeTool3DId(rawEquippedId) === 'primer_putty'
             ? 'primer_putty'
             : rawEquippedId === 'primer_gallon' || normalizeTool3DId(rawEquippedId) === 'primer_gallon'
-              ? 'primer_gallon'
+              ? primerGallonDroppedFromKit
+                ? 'rolo_primer'
+                : 'primer_gallon'
               : carryingRecipient
           ? rawEquippedId === 'bucket_2'
             ? 'bucket_2'
@@ -23116,7 +23376,9 @@ void main() {`
           : baseStateTool3D;
       let indepPose = resolveIndependentPoseContext(
         indepTargetItemId,
-        baseStateTool3D === 'primer_gallon' ? 'primer_gallon' : leftEquippedTool3DId,
+        !primerGallonDroppedFromKit && baseStateTool3D === 'primer_gallon'
+          ? 'primer_gallon'
+          : leftEquippedTool3DId,
         primerRollerCycleMode !== 'idle',
         isUniversalLivePreview,
         univPreviewCtx ?? '3p_right_hand'
@@ -23219,6 +23481,35 @@ void main() {`
         }
       }
 
+      // Zera estado residual de galao/balde e invalida g_local / indepPullCache na troca de ferramenta ou ao soltar o galao
+      if (
+        equippedTool3DId !== lastIndepTransitionRightId ||
+        leftEquippedTool3DId !== lastIndepTransitionLeftId
+      ) {
+        const prevRight = lastIndepTransitionRightId;
+        const prevLeft = lastIndepTransitionLeftId;
+        lastIndepTransitionRightId = equippedTool3DId;
+        lastIndepTransitionLeftId = leftEquippedTool3DId;
+        invalidateIndepTwoHandPullCache();
+        const exitedContainer =
+          prevLeft === 'primer_gallon' ||
+          prevLeft === 'primer_putty' ||
+          isMixingBucketTool3D(prevLeft) ||
+          isJerrycanTool3D(prevLeft) ||
+          prevRight === 'primer_gallon' ||
+          prevRight === 'primer_putty' ||
+          isMixingBucketTool3D(prevRight) ||
+          isJerrycanTool3D(prevRight);
+        if (
+          exitedContainer ||
+          (equippedTool3DId === 'rolo_primer' && leftEquippedTool3DId !== 'primer_gallon')
+        ) {
+          pickupDropTimer = 0;
+          paulaoGroup.userData.pickupDropTimer = 0;
+          resetContainerToRollerResidualState();
+        }
+      }
+
       const effectiveExternalTwoHandPose: 'none' | 'carry_box' | 'push_cart' =
         isUniversalLivePreview && univPreviewItemId === 'cardboard_box'
           ? 'carry_box'
@@ -23275,8 +23566,11 @@ void main() {`
         isLiquidPrimerContextEarly ||
         equippedTool3DId === 'rolo_primer' ||
         baseStateTool3D === 'rolo_primer';
+      const hasPrimerGallonEquippedNow =
+        leftEquippedTool3DId === 'primer_gallon' || equippedTool3DId === 'primer_gallon';
       const isLiquidPrimerActivelyPouring =
         isLiquidPrimerContextEarly &&
+        hasPrimerGallonEquippedNow &&
         paulaoGroup.userData.isRollerRollingActive !== true &&
         (paulaoGroup.userData.puttyPhase === 'pour' ||
           paulaoGroup.userData.isApplyingPrimer === true ||
@@ -23292,13 +23586,17 @@ void main() {`
         !isFrozenRunPose
           ? 1
           : 0;
-      liquidPrimerPourBlend = THREE.MathUtils.lerp(
-        liquidPrimerPourBlend,
-        targetLiquidPrimerPour,
-        Math.min(1, dt * 9.0)
-      );
-      if (liquidPrimerPourBlend < 0.002 && targetLiquidPrimerPour === 0) {
+      if (!hasPrimerGallonEquippedNow) {
         liquidPrimerPourBlend = 0;
+      } else {
+        liquidPrimerPourBlend = THREE.MathUtils.lerp(
+          liquidPrimerPourBlend,
+          targetLiquidPrimerPour,
+          Math.min(1, dt * 9.0)
+        );
+        if (liquidPrimerPourBlend < 0.002 && targetLiquidPrimerPour === 0) {
+          liquidPrimerPourBlend = 0;
+        }
       }
       const isTripleKitRightSpatulaActive =
         isTripleKitPuttyActive &&
@@ -23945,12 +24243,21 @@ void main() {`
       primerRollerCastVel = Number.isFinite(primerRollerCastVel) ? primerRollerCastVel : 0;
       indepPose = resolveIndependentPoseContext(
         indepTargetItemId,
-        baseStateTool3D === 'primer_gallon' ? 'primer_gallon' : leftEquippedTool3DId,
+        leftEquippedTool3DId,
         primerRollerCycleMode !== 'idle',
         isUniversalLivePreview,
         univPreviewCtx ?? '3p_right_hand',
         primerRollerCastReach01
       );
+      const activeIndepCtxKey = indepPose.active ? indepPose.contextId : null;
+      if (activeIndepCtxKey !== lastIndepTransitionCtxId) {
+        lastIndepTransitionCtxId = activeIndepCtxKey;
+        if (activeIndepCtxKey === '3p_two_hands') {
+          invalidateIndepTwoHandPullCache();
+          liquidPrimerPourBlend = 0;
+          resetEquippedToolMeshToSocketBaseZeroGc(equippedTool3DMesh);
+        }
+      }
       if (equippedTool3DId === 'rolo_primer') {
         paulaoGroup.userData.primerRollerReachM = isPrimerRollerCastActive
           ? 1.05 + primerRollerCastReach01 * 0.80
@@ -24690,6 +24997,15 @@ void main() {`
         }
         glbMixer.update(animDt);
 
+        const isCleanIndepTwoHandsClipPose =
+          indepPose.active &&
+          indepPose.contextId === '3p_two_hands' &&
+          !isUniversalLivePreview &&
+          !frozenPoseId;
+        if (isCleanIndepTwoHandsClipPose) {
+          applyCleanTwoHandCalibrationPreBaseline(!allowUprightGaitAdvance);
+        }
+
         // Ciclo real de passos laterais (Strafe Esquerda/Direita) aplicado ESTRITAMENTE APÓS mixer.update(dt)
         if (
           glbProceduralRig &&
@@ -24818,6 +25134,7 @@ void main() {`
         // Sobrepõe suavemente postura firme de braços, tensão de esforço (balde cheio) e inclinação natural do tronco ao despejar no piso ou balde
         if (
           glbProceduralRig &&
+          !isCleanIndepTwoHandsClipPose &&
           (toolHoldBlend > 0.001 ||
             twoHandCarryBlend > 0.001 ||
             heavyEffortBlend > 0.001 ||
@@ -26165,12 +26482,16 @@ void main() {`
           rig.rightArmRelaxRad -
           THREE.MathUtils.lerp(rightArmAbductionPlace, 0.06, floorPickupReach01);
 
-        applyBoneCharacterDelta(rig.leftArm, leftArmPitch, leftArmYaw, leftArmRoll);
-        applyBoneCharacterDelta(rig.rightArm, rightArmPitch, rightArmYaw, rightArmRoll);
+        if (isPrimerIndepTwoHandsPose) {
+          applyCleanTwoHandCalibrationPreBaseline(!allowUprightGaitAdvance);
+        } else {
+          applyBoneCharacterDelta(rig.leftArm, leftArmPitch, leftArmYaw, leftArmRoll);
+          applyBoneCharacterDelta(rig.rightArm, rightArmPitch, rightArmYaw, rightArmRoll);
+        }
 
         // Antebraços (mixamorig:LeftForeArm / RightForeArm): compensa eventual pré-flexão da bind pose para postura natural e simétrica
         const walkBaseElbow = 0.08 + 0.18 * glbWalkBlend;
-        if (rig.leftForeArm) {
+        if (rig.leftForeArm && !isPrimerIndepTwoHandsPose) {
           const minWalkLeftElbow = Math.max(-0.32, -rig.leftForeArmRestBendRad + 0.04);
           const minSprintLeftElbow = Math.max(-0.20, -rig.leftForeArmRestBendRad + 0.10);
           const walkLeftElbow = Math.max(
@@ -26223,7 +26544,7 @@ void main() {`
           rig.leftForeArm.bone.quaternion.premultiply(glbTempQuatA);
         }
         // #endregion
-        if (rig.rightForeArm) {
+        if (rig.rightForeArm && !isPrimerIndepTwoHandsPose) {
           const minWalkRightElbow = Math.max(-0.32, -rig.rightForeArmRestBendRad + 0.04);
           const minSprintRightElbow = Math.max(-0.20, -rig.rightForeArmRestBendRad + 0.10);
           const walkRightElbow = Math.max(
@@ -26469,7 +26790,10 @@ void main() {`
       const isHoldingMaskingTape3D =
         equippedTool3DId === 'masking_tape' || rawEquippedId === 'masking_tape';
       const isHoldingPrimerGallon3D =
-        equippedTool3DId === 'primer_gallon' || rawEquippedId === 'primer_gallon';
+        !primerGallonDroppedFromKit &&
+        (equippedTool3DId === 'primer_gallon' ||
+          leftEquippedTool3DId === 'primer_gallon' ||
+          (rawEquippedId === 'primer_gallon' && equippedTool3DId !== 'rolo_primer'));
       const isHoldingSpiritLevelFloor3D =
         isHoldingSpiritLevel3D || carryingSpiritLevel || rawEquippedId === 'spirit_level';
       const isFloorWorkToolEquipped =
@@ -26826,9 +27150,10 @@ void main() {`
         // Ciclo sequencial completo (~2.9s): 0.04..0.58 ('pour' espatula 2x colher+chamuscar) -> 0.58..1.00 ('trowel' desempenadeira)
         // No contexto de primer liquido (rolo_primer / primer_gallon sem massa), nunca entra em 'trowel'
         const isPrimerGallonPourCtx =
+          !primerGallonDroppedFromKit &&
           (equippedTool3DId === 'primer_gallon' ||
             leftEquippedTool3DId === 'primer_gallon' ||
-            rawEquippedId === 'primer_gallon') &&
+            (rawEquippedId === 'primer_gallon' && equippedTool3DId !== 'rolo_primer')) &&
           !isTripleKitPuttyActive &&
           !isHoldingDesempenadeira3D &&
           !isHoldingEspatula3D &&
@@ -30432,16 +30757,18 @@ void main() {`
           indepPullCache.itemId !== indepTwoHandActiveItem ||
           indepPullCache.sig !== baseTwoHandSig ||
           (indepPullCache.capturedWhileWalking && currentSpeed < 0.04);
-        if (needsBaseCaptureNow && (indepPose.phase01 > 0.001 || primerRollerCycleMode !== 'idle')) {
+        if (needsBaseCaptureNow) {
           snapshotPrePostureForIndepCapture();
+          applyCleanTwoHandCalibrationPreBaseline(true);
+          resetEquippedToolMeshToSocketBaseZeroGc(equippedTool3DMesh);
           const savedLegW = universalLegsPoseBlend;
           universalLegsPoseBlend = 1;
           setUniversalForceBasePoseRead(true);
           applyDevCalibrationPostureOverrides(indepWarmupPostureOpts);
           enforceBootSoleFloorLock(floorY);
           capturePreDevCalibPoseSnapshot();
-          indepWarmupHandOpts.equippedToolQuatUpdatedThisFrame = equippedToolQuatUpdatedThisFrame;
-          indepWarmupHandOpts.leftToolQuatUpdatedThisFrame = Boolean(leftToolQuatUpdatedThisFrame);
+          indepWarmupHandOpts.equippedToolQuatUpdatedThisFrame = false;
+          indepWarmupHandOpts.leftToolQuatUpdatedThisFrame = false;
           applyDevCalibrationHandAndToolOverrides(indepWarmupHandOpts);
           syncRightHandSocketWorldScale();
           if (equippedTool3DMesh.parent) {
@@ -30460,6 +30787,7 @@ void main() {`
             baseTwoHandSig,
             equippedTool3DMesh
           );
+          indepPullCache.capturedWhileWalking = false;
           setUniversalForceBasePoseRead(false);
           universalLegsPoseBlend = savedLegW;
           restorePrePostureAfterIndepCapture();
@@ -30467,8 +30795,9 @@ void main() {`
       }
 
       const univStForRoloGate = getUniversalCalibratorState();
+      const isRoloCleanTwoHandsActive = indepTwoHandActiveItem === 'rolo_primer';
       const isRoloGatedCycleMain =
-        indepTwoHandActiveItem === 'rolo_primer' &&
+        isRoloCleanTwoHandsActive &&
         (isUniversalLivePreview
           ? Boolean(univStForRoloGate.simulateActionR2)
           : primerRollerCycleMode !== 'idle');
@@ -30476,14 +30805,18 @@ void main() {`
         setUniversalForceBasePoseRead(true);
       }
       applyDevCalibrationPostureOverrides({
-        applyWorkbenchOffset: pushPullTargetTypeCached === 'workbench',
-        workbenchBlend: pushPullSmooth,
-        applyPouringOffset: anyPourBlend > 0.005,
-        pouringBlend: anyPourBlend,
-        bucketTransferBlend: isFrozenTransferPour ? 1 : pourTransferBlend,
-        floorPourBlend: isFrozenFloorPour ? 1 : floorPourSmooth,
-        runPoseBlend: isFrozenRunPose ? 1 : runBlend,
-        kneelPoseBlend: isFrozenKneelPose ? 1 : kneelWorkBlend,
+        applyWorkbenchOffset: !isRoloCleanTwoHandsActive && pushPullTargetTypeCached === 'workbench',
+        workbenchBlend: isRoloCleanTwoHandsActive ? 0 : pushPullSmooth,
+        applyPouringOffset: !isRoloCleanTwoHandsActive && anyPourBlend > 0.005,
+        pouringBlend: isRoloCleanTwoHandsActive ? 0 : anyPourBlend,
+        bucketTransferBlend: isRoloCleanTwoHandsActive
+          ? 0
+          : isFrozenTransferPour
+            ? 1
+            : pourTransferBlend,
+        floorPourBlend: isRoloCleanTwoHandsActive ? 0 : isFrozenFloorPour ? 1 : floorPourSmooth,
+        runPoseBlend: isRoloCleanTwoHandsActive ? 0 : isFrozenRunPose ? 1 : runBlend,
+        kneelPoseBlend: isRoloCleanTwoHandsActive ? 0 : isFrozenKneelPose ? 1 : kneelWorkBlend,
       });
       if (isRoloGatedCycleMain) {
         setUniversalForceBasePoseRead(false);
@@ -30682,6 +31015,7 @@ void main() {`
       if (
         activeLockedPoseState === 'none' &&
         !twoHandedPoleGripSolvedThisFrame &&
+        !(indepPose.active && indepPose.contextId === '3p_two_hands') &&
         !(canApplyArchIk3p && archIkWeight3p > 0.01) &&
         !(isHoldingSpiritLevelFloor3D && kneelWorkBlend > 0.15)
       ) {
