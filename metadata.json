@@ -1,0 +1,8 @@
+{
+  "name": "Remix Remix EpóxiPro 3D - Simulador de Porcelanato Líquido",
+  "description": "Simulador 3D hiper-realista de porcelanato líquido com comparação antes e depois, menu flutuante móvel, variações de acabamento e modo de aplicação.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

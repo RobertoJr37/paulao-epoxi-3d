@@ -1,0 +1,203 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900">
+  <defs>
+    <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#489ee0" />
+      <stop offset="42%" stop-color="#7dc0ed" />
+      <stop offset="78%" stop-color="#bfe2f7" />
+      <stop offset="100%" stop-color="#f2ebd9" />
+    </linearGradient>
+
+    <radialGradient id="sunGlow" cx="0.22" cy="0.16" r="0.34">
+      <stop offset="0%" stop-color="#fffbe6" stop-opacity="0.92" />
+      <stop offset="40%" stop-color="#fff2c4" stop-opacity="0.35" />
+      <stop offset="100%" stop-color="#fff2c4" stop-opacity="0" />
+    </radialGradient>
+
+    <linearGradient id="hillFarGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#9cb9ca" />
+      <stop offset="100%" stop-color="#b9cfdb" />
+    </linearGradient>
+
+    <linearGradient id="hillNearGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#7f9f94" />
+      <stop offset="100%" stop-color="#9ab4a9" />
+    </linearGradient>
+
+    <linearGradient id="roadGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#585f69" />
+      <stop offset="35%" stop-color="#474d56" />
+      <stop offset="100%" stop-color="#353a42" />
+    </linearGradient>
+
+    <linearGradient id="atmosVeil" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#dff0fb" stop-opacity="0" />
+      <stop offset="45%" stop-color="#e5f2fa" stop-opacity="0.20" />
+      <stop offset="72%" stop-color="#eef5f8" stop-opacity="0.24" />
+      <stop offset="100%" stop-color="#e8eef2" stop-opacity="0.10" />
+    </linearGradient>
+
+    <filter id="atmosBlur" x="-5%" y="-5%" width="110%" height="110%">
+      <feGaussianBlur stdDeviation="1.2" />
+    </filter>
+
+    <filter id="cloudBlur" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur stdDeviation="4" />
+    </filter>
+  </defs>
+
+  <!-- Ceu diurno brasileiro -->
+  <rect x="0" y="0" width="1600" height="580" fill="url(#skyGrad)" />
+  <rect x="0" y="0" width="1600" height="580" fill="url(#sunGlow)" />
+
+  <!-- Nuvens suaves -->
+  <g filter="url(#cloudBlur)" opacity="0.88">
+    <g fill="#fcfdff">
+      <ellipse cx="260" cy="145" rx="115" ry="34" />
+      <ellipse cx="320" cy="126" rx="75" ry="32" />
+      <ellipse cx="205" cy="150" rx="68" ry="24" />
+    </g>
+    <g fill="#f9fcff">
+      <ellipse cx="810" cy="112" rx="150" ry="38" />
+      <ellipse cx="885" cy="96" rx="92" ry="34" />
+      <ellipse cx="735" cy="118" rx="84" ry="28" />
+    </g>
+    <g fill="#f7fbff" opacity="0.85">
+      <ellipse cx="1310" cy="168" rx="128" ry="30" />
+      <ellipse cx="1365" cy="152" rx="78" ry="26" />
+      <ellipse cx="1240" cy="172" rx="66" ry="22" />
+    </g>
+  </g>
+
+  <!-- Camada distante com desfoque atmosferico leve -->
+  <g filter="url(#atmosBlur)">
+    <!-- Colinas distantes -->
+    <path d="M0,455 Q190,395 410,432 T860,418 T1290,438 T1600,408 L1600,565 L0,565 Z" fill="url(#hillFarGrad)" />
+    <path d="M0,485 Q240,438 490,468 T960,452 T1410,475 L1600,458 L1600,575 L0,575 Z" fill="url(#hillNearGrad)" />
+
+    <!-- Arvores de fundo atras das casas -->
+    <g fill="#5e7f5a" opacity="0.85">
+      <circle cx="155" cy="492" r="46" />
+      <circle cx="195" cy="480" r="40" />
+      <circle cx="565" cy="488" r="52" />
+      <circle cx="615" cy="495" r="38" />
+      <circle cx="1085" cy="485" r="48" />
+      <circle cx="1475" cy="492" r="56" />
+    </g>
+
+    <!-- Casa 1 (esquerda): reboco creme, telhado ceramico, caixa d'agua azul -->
+    <g id="casa_1">
+      <!-- Suporte e caixa d'agua azul -->
+      <rect x="225" y="426" width="54" height="32" fill="#9ea3a8" />
+      <path d="M220,392 L284,392 L279,426 L225,426 Z" fill="#1769b3" />
+      <ellipse cx="252" cy="392" rx="32" ry="6" fill="#2b86d6" />
+      <ellipse cx="252" cy="388" rx="26" ry="4" fill="#0f5596" />
+      <!-- Fachada -->
+      <rect x="40" y="492" width="265" height="150" fill="#ead8be" />
+      <rect x="255" y="492" width="50" height="150" fill="#cbb699" />
+      <!-- Telhado ceramico -->
+      <polygon points="28,495 152,442 268,495" fill="#ba5c3c" />
+      <polygon points="152,442 312,495 268,495" fill="#914026" />
+      <rect x="34" y="493" width="276" height="5" fill="#7c351e" />
+      <!-- Janela e porta -->
+      <rect x="86" y="528" width="58" height="48" fill="#f8fafc" />
+      <rect x="91" y="533" width="48" height="38" fill="#638299" />
+      <line x1="115" y1="533" x2="115" y2="571" stroke="#f8fafc" stroke-width="3" />
+      <rect x="182" y="532" width="44" height="110" fill="#6d4732" />
+      <!-- Mureta frontal -->
+      <rect x="38" y="598" width="268" height="44" fill="#d9ccb8" />
+      <rect x="36" y="594" width="272" height="5" fill="#b76042" />
+    </g>
+
+    <!-- Casa 2: fachada salmao suave com telhado ceramico -->
+    <g id="casa_2">
+      <rect x="320" y="508" width="248" height="134" fill="#e6be9e" />
+      <rect x="524" y="508" width="44" height="134" fill="#c79e7e" />
+      <polygon points="310,510 426,462 536,510" fill="#c46340" />
+      <polygon points="426,462 574,510 536,510" fill="#9a4528" />
+      <!-- Janelas -->
+      <rect x="352" y="538" width="52" height="44" fill="#f5f5f4" />
+      <rect x="356" y="542" width="44" height="36" fill="#5e7c94" />
+      <rect x="444" y="538" width="52" height="44" fill="#f5f5f4" />
+      <rect x="448" y="542" width="44" height="36" fill="#5e7c94" />
+      <!-- Muro baixo -->
+      <rect x="320" y="604" width="248" height="38" fill="#d4c7b6" />
+      <rect x="318" y="600" width="252" height="5" fill="#a8553a" />
+    </g>
+
+    <!-- Casa 3 (central): casa simples com caixa d'agua azul bem visivel -->
+    <g id="casa_3">
+      <!-- Laje pequena e caixa d'agua azul -->
+      <rect x="640" y="446" width="84" height="16" fill="#b4b8bd" />
+      <path d="M648,402 L716,402 L710,446 L654,446 Z" fill="#136ec2" />
+      <ellipse cx="682" cy="402" rx="34" ry="6.5" fill="#2c8de3" />
+      <rect x="656" y="395" width="52" height="6" rx="2" fill="#0d5396" />
+      <!-- Corpo da casa -->
+      <rect x="582" y="486" width="288" height="156" fill="#efe6d5" />
+      <rect x="822" y="486" width="48" height="156" fill="#cfc3ae" />
+      <!-- Telhado colonial -->
+      <polygon points="570,490 704,436 832,490" fill="#b35435" />
+      <polygon points="704,436 878,490 832,490" fill="#893b21" />
+      <rect x="574" y="488" width="302" height="5" fill="#75311b" />
+      <!-- Janela + porta da garagem/entrada -->
+      <rect x="618" y="522" width="66" height="50" fill="#ffffff" />
+      <rect x="623" y="527" width="56" height="40" fill="#5b7a93" />
+      <line x1="651" y1="527" x2="651" y2="567" stroke="#ffffff" stroke-width="3" />
+      <rect x="720" y="524" width="78" height="118" fill="#87939e" />
+      <line x1="720" y1="548" x2="798" y2="548" stroke="#64707a" stroke-width="2" />
+      <line x1="720" y1="572" x2="798" y2="572" stroke="#64707a" stroke-width="2" />
+      <line x1="720" y1="596" x2="798" y2="596" stroke="#64707a" stroke-width="2" />
+    </g>
+
+    <!-- Casa 4: fachada verde-agua clara -->
+    <g id="casa_4">
+      <rect x="886" y="502" width="256" height="140" fill="#d5e2db" />
+      <rect x="1096" y="502" width="46" height="140" fill="#b5c4bc" />
+      <polygon points="876,504 994,454 1106,504" fill="#be5c39" />
+      <polygon points="994,454 1148,504 1106,504" fill="#924024" />
+      <!-- Janela -->
+      <rect x="928" y="534" width="62" height="46" fill="#f8fafc" />
+      <rect x="933" y="539" width="52" height="36" fill="#5e7f96" />
+      <rect x="1020" y="536" width="46" height="106" fill="#6f4e37" />
+      <rect x="886" y="602" width="256" height="40" fill="#cbc5b9" />
+      <rect x="884" y="598" width="260" height="5" fill="#9f5137" />
+    </g>
+
+    <!-- Casa 5 (direita): casa ocre suave com caixa d'agua azul -->
+    <g id="casa_5">
+      <rect x="1285" y="434" width="56" height="24" fill="#a2a6ab" />
+      <path d="M1282,396 L1344,396 L1338,434 L1288,434 Z" fill="#1769b3" />
+      <ellipse cx="1313" cy="396" rx="31" ry="5.5" fill="#2a86d4" />
+      <rect x="1160" y="492" width="380" height="150" fill="#e8d2ae" />
+      <polygon points="1148,495 1338,442 1548,495" fill="#b55536" />
+      <rect x="1210" y="528" width="64" height="48" fill="#f8fafc" />
+      <rect x="1215" y="533" width="54" height="38" fill="#607e94" />
+      <rect x="1330" y="528" width="64" height="48" fill="#f8fafc" />
+      <rect x="1335" y="533" width="54" height="38" fill="#607e94" />
+      <rect x="1160" y="600" width="380" height="42" fill="#d3c8b6" />
+      <rect x="1158" y="596" width="384" height="5" fill="#a8553a" />
+    </g>
+
+    <!-- Calcada oposta e meio-fio -->
+    <rect x="0" y="642" width="1600" height="24" fill="#cfc7ba" />
+    <rect x="0" y="664" width="1600" height="12" fill="#9ea3a8" />
+    <line x1="0" y1="664" x2="1600" y2="664" stroke="#e4dfd6" stroke-width="2" />
+
+    <!-- Asfalto da rua -->
+    <rect x="0" y="676" width="1600" height="224" fill="url(#roadGrad)" />
+
+    <!-- Faixa tracejada central discreta e manchas sutis de asfalto -->
+    <g fill="#d9d2be" opacity="0.48">
+      <rect x="90" y="766" width="130" height="9" rx="2" />
+      <rect x="340" y="766" width="130" height="9" rx="2" />
+      <rect x="590" y="766" width="130" height="9" rx="2" />
+      <rect x="840" y="766" width="130" height="9" rx="2" />
+      <rect x="1090" y="766" width="130" height="9" rx="2" />
+      <rect x="1340" y="766" width="130" height="9" rx="2" />
+    </g>
+    <ellipse cx="470" cy="726" rx="140" ry="12" fill="#2c3037" opacity="0.22" />
+    <ellipse cx="1060" cy="825" rx="190" ry="16" fill="#282c32" opacity="0.24" />
+  </g>
+
+  <!-- Veu atmosferico sutil para profundidade -->
+  <rect x="0" y="340" width="1600" height="560" fill="url(#atmosVeil)" />
+</svg>

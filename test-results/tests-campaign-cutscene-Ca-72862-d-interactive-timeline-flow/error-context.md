@@ -1,0 +1,236 @@
+# Instructions
+
+- Following Playwright test failed.
+- Explain why, be concise, respect Playwright best practices.
+- Provide a snippet of code with the fix, if possible.
+
+# Test info
+
+- Name: tests/campaign-cutscene.spec.ts >> Campaign cutscene and interactive timeline flow
+- Location: tests/campaign-cutscene.spec.ts:3:1
+
+# Error details
+
+```
+Test timeout of 30000ms exceeded.
+```
+
+# Page snapshot
+
+```yaml
+- generic [ref=e3]:
+  - generic [ref=e7]:
+    - button "← Menu" [ref=e8] [cursor=pointer]
+    - button "Simulador Livre" [ref=e9] [cursor=pointer]
+    - generic [aria-hidden] [ref=e12]: "|"
+    - generic [ref=e13]: "Carteira: R$ 0,00"
+    - generic [aria-hidden] [ref=e20]: ·
+    - generic [ref=e21]: "Dívida Toad: R$ 1.800,00"
+    - generic [aria-hidden] [ref=e22]: ·
+    - generic [ref=e23]: Nível 01 (Aprendiz)
+    - button "Limpar Sala" [ref=e31] [cursor=pointer]
+    - button "Nivelar Rodo" [ref=e36] [cursor=pointer]
+    - button "Resetar Câmera" [ref=e41] [cursor=pointer]
+  - complementary [ref=e45]:
+    - generic [ref=e46]:
+      - generic [ref=e47]:
+        - img "Símbolo Oficial - Capacete de Obra com M em Alto-Relevo" [ref=e48]
+        - generic [ref=e65]:
+          - generic [ref=e66]:
+            - generic [ref=e67]: POR-CE
+            - generic [ref=e68]: ·
+            - generic [ref=e69]: LA-NA
+            - generic [ref=e70]: ·
+            - generic [ref=e71]: TO
+          - generic [ref=e72]: Modo Campanha · Nível 01 (Aprendiz)
+      - button "Recolher Painel da Campanha" [ref=e73] [cursor=pointer]
+    - tablist "Abas do Modo Campanha" [ref=e76]:
+      - tab "Contratos Ativos" [selected] [ref=e77] [cursor=pointer]
+      - tab "Loja (Nível 01)" [ref=e82] [cursor=pointer]
+      - tab "Carteira / Dívida" [ref=e87] [cursor=pointer]
+    - generic [ref=e93]:
+      - generic [ref=e98]:
+        - generic [ref=e99]: "Fase 1: Escola Técnica de Aplicadores Bros"
+        - generic [ref=e100]:
+          - text: O Mário investiu R$ 1.500 no curso profissional! Nivele a bancada de treino de 1m² e conquiste o
+          - strong [ref=e101]: Diploma Oficial
+          - text: para liberar os contratos de clientes na rua!
+      - generic [ref=e102]:
+        - generic [ref=e103]:
+          - generic [ref=e104]: 1. Selecionar Contrato de Cliente
+          - generic [ref=e105]: "Prestígio: Nível 01"
+        - generic [ref=e106]:
+          - button "Escola Técnica de Aplicadores Bros · ATIVO ★ EXAME PRÁTICO Escola de Aplicadores (Sala Técnica) (1 m²) · Instrutor Toad · Exame Prático (1 m²) Liberado +R$ 200,00" [ref=e107] [cursor=pointer]:
+            - generic [ref=e108]:
+              - generic [ref=e109]:
+                - generic [ref=e110]: Escola Técnica de Aplicadores Bros
+                - generic [ref=e111]: · ATIVO
+                - generic [ref=e112]: ★ EXAME PRÁTICO
+              - generic [ref=e113]: Escola de Aplicadores (Sala Técnica) (1 m²) · Instrutor Toad · Exame Prático (1 m²)
+            - generic [ref=e114]:
+              - generic [ref=e115]: Liberado
+              - generic [ref=e116]: +R$ 200,00
+          - button "Condomínio Toadstool (Apto 102) Banheiro Spa 3D (6 m²) · Cliente Nível 1 — Reforma Rápida Requer Diploma" [disabled] [ref=e117]:
+            - generic [ref=e118]:
+              - generic [ref=e119]: Condomínio Toadstool (Apto 102)
+              - generic [ref=e121]: Banheiro Spa 3D (6 m²) · Cliente Nível 1 — Reforma Rápida
+            - generic [ref=e122]: Requer Diploma
+          - button "Trattoria Irmãos Bros Cozinha Gourmet Planejada (24 m²) · Cliente Nível 1 — Cozinha Gourmet Requer Diploma +R$ 80,00" [disabled] [ref=e128]:
+            - generic [ref=e129]:
+              - generic [ref=e130]: Trattoria Irmãos Bros
+              - generic [ref=e132]: Cozinha Gourmet Planejada (24 m²) · Cliente Nível 1 — Cozinha Gourmet
+            - generic [ref=e133]:
+              - generic [ref=e134]: Requer Diploma
+              - generic [ref=e139]: +R$ 80,00
+          - button "Oficina Kart & Cia Garagem Industrial Flake (25 m²) · Cliente Nível 2 — Alta Resistência Requer Diploma +R$ 220,00" [disabled] [ref=e140]:
+            - generic [ref=e141]:
+              - generic [ref=e142]: Oficina Kart & Cia
+              - generic [ref=e144]: Garagem Industrial Flake (25 m²) · Cliente Nível 2 — Alta Resistência
+            - generic [ref=e145]:
+              - generic [ref=e146]: Requer Diploma
+              - generic [ref=e151]: +R$ 220,00
+          - button "Cobertura Real Peach Sala de Estar Ampliada (45 m²) · Cliente Nível 2 — Padrão Luxo Requer Diploma +R$ 350,00" [disabled] [ref=e152]:
+            - generic [ref=e153]:
+              - generic [ref=e154]: Cobertura Real Peach
+              - generic [ref=e156]: Sala de Estar Ampliada (45 m²) · Cliente Nível 2 — Padrão Luxo
+            - generic [ref=e157]:
+              - generic [ref=e158]: Requer Diploma
+              - generic [ref=e163]: +R$ 350,00
+          - button "Mansão Koopa Lounge & Deck Quintal com Jardim Externo (36 m²) · Cliente Nível 3 — Mestre de Obras VIP Requer Diploma +R$ 650,00" [disabled] [ref=e164]:
+            - generic [ref=e165]:
+              - generic [ref=e166]: Mansão Koopa Lounge & Deck
+              - generic [ref=e168]: Quintal com Jardim Externo (36 m²) · Cliente Nível 3 — Mestre de Obras VIP
+            - generic [ref=e169]:
+              - generic [ref=e170]: Requer Diploma
+              - generic [ref=e175]: +R$ 650,00
+      - generic [ref=e176]:
+        - generic [ref=e177]:
+          - generic [ref=e178]: 2. Resinas Liberadas (Contrato & Nível 01)
+          - generic [ref=e179]: Branco Real
+        - generic [ref=e180]:
+          - button "★ Pedido Branco Real" [ref=e181] [cursor=pointer]:
+            - generic [ref=e182]: ★ Pedido
+            - generic [ref=e185]: Branco Real
+          - button "Nv.2 Calacatta Ouro" [disabled] [ref=e186]:
+            - generic [ref=e187]: Nv.2
+            - generic [ref=e193]: Calacatta Ouro
+          - button "Nv.3 Nero Marquina" [disabled] [ref=e194]:
+            - generic [ref=e195]: Nv.3
+            - generic [ref=e201]: Nero Marquina
+          - button "Nv.3 Azul Oceano 3D" [disabled] [ref=e202]:
+            - generic [ref=e203]: Nv.3
+            - generic [ref=e209]: Azul Oceano 3D
+          - button "Nv.2 Epóxi Flake Garagem" [disabled] [ref=e210]:
+            - generic [ref=e211]: Nv.2
+            - generic [ref=e217]: Epóxi Flake Garagem
+          - button "Nv.2 Verde Esmeralda" [disabled] [ref=e218]:
+            - generic [ref=e219]: Nv.2
+            - generic [ref=e225]: Verde Esmeralda
+          - button "Nv.1 Cinza Platinum" [ref=e226] [cursor=pointer]:
+            - generic [ref=e227]: Nv.1
+            - generic [ref=e230]: Cinza Platinum
+          - button "Nv.1 Bege Romano" [ref=e231] [cursor=pointer]:
+            - generic [ref=e232]: Nv.1
+            - generic [ref=e235]: Bege Romano
+          - button "Nv.2 Cobre Corten" [disabled] [ref=e236]:
+            - generic [ref=e237]: Nv.2
+            - generic [ref=e243]: Cobre Corten
+          - button "Nv.2 Granilite Terrazzo" [disabled] [ref=e244]:
+            - generic [ref=e245]: Nv.2
+            - generic [ref=e251]: Granilite Terrazzo
+          - button "Nv.3 Rosa Quartz" [disabled] [ref=e252]:
+            - generic [ref=e253]: Nv.3
+            - generic [ref=e259]: Rosa Quartz
+          - button "Nv.3 Sahara Noir" [disabled] [ref=e260]:
+            - generic [ref=e261]: Nv.3
+            - generic [ref=e267]: Sahara Noir
+          - button "Nv.3 Kintsugi Ouro" [disabled] [ref=e268]:
+            - generic [ref=e269]: Nv.3
+            - generic [ref=e275]: Kintsugi Ouro
+      - generic [ref=e276]:
+        - generic [ref=e277]:
+          - generic [ref=e278]:
+            - generic [ref=e279]: Orçamento do Contrato Ativo
+            - generic [ref=e280]: Escola Técnica de Aplicadores Bros · 1 m²
+          - generic [ref=e281]: R$ 420,00
+        - generic [ref=e282]:
+          - generic [ref=e283]:
+            - generic [ref=e284]: Insumos Calculados
+            - generic [ref=e285]: 2.5L Resina · 0.3kg Primer
+          - generic [ref=e286]:
+            - generic [ref=e287]: Qualidade Atual (10%)
+            - generic [ref=e288]: "Recebe: R$ 42,00"
+        - generic [ref=e292]:
+          - generic [ref=e293]: "Atenção: Qualidade de Entrega em 10%"
+          - generic [ref=e294]:
+            - text: Compre Rodo Dentado, Rolo Fura-Bolhas e Sapato de Prego na aba
+            - strong [ref=e295]: Loja
+            - text: para atingir 100% do pagamento!
+        - generic [ref=e296]:
+          - generic [ref=e297]:
+            - button "Medir c/ Laser" [ref=e298] [cursor=pointer]
+            - button "Medir c/ Fita" [ref=e306] [cursor=pointer]
+          - button "Nivelar Piso c/ Rodo de Alumínio 3D" [ref=e314] [cursor=pointer]
+          - generic [ref=e318]:
+            - button "Iniciar Aplicação" [ref=e319] [cursor=pointer]
+            - button "Finalizar (10%)" [ref=e323] [cursor=pointer]
+          - button "🎓 Concluir Exame e Tirar Diploma!" [ref=e329] [cursor=pointer]
+  - generic [ref=e335]:
+    - generic [ref=e336]:
+      - generic [ref=e340]:
+        - generic [ref=e341]: Cena Cinematográfica · Ato I — O Reencontro na Praça
+        - heading "Dois Velhos Amigos & A Grande Virada Profissional" [level=2] [ref=e342]
+      - generic [ref=e343]:
+        - button "Diálogo 1 de 4" [ref=e344] [cursor=pointer]: 1/4
+        - button "Diálogo 2 de 4" [ref=e345] [cursor=pointer]: 2/4
+        - button "Diálogo 3 de 4" [ref=e346] [cursor=pointer]: 3/4
+        - button "Diálogo 4 de 4" [ref=e347] [cursor=pointer]: 4/4
+    - generic [ref=e348]:
+      - generic [ref=e349]:
+        - generic [ref=e350]:
+          - img [aria-hidden] [ref=e351]:
+            - generic [ref=e362]: TV EPÓXI
+          - generic [ref=e375]: Praça Central · Reino do Cogumelo · 23:40h
+          - generic [ref=e376]: Reencontro Inesperado
+        - paragraph [ref=e378]: “Uma noite fria no Reino do Cogumelo... O Agente Toad caminha pelas ruas escuras até notar um homem encolhido em um banco de praça, vestindo roupas rasgadas e com o cabelo totalmente bagunçado. É o seu velho amigo Mário, que não via há anos.”
+      - generic [ref=e379]:
+        - generic [ref=e380]:
+          - generic [ref=e381]: Falando
+          - generic [ref=e397]:
+            - generic [ref=e398]:
+              - generic [ref=e399]: Agente Toad
+              - generic [ref=e400]: Velho Amigo
+            - generic [ref=e401]: Fundo de Apoio · Banco Cogumelo
+            - generic [ref=e402]: Preocupado ao encontrar Mário na praça
+        - generic [ref=e427]:
+          - generic [ref=e428]:
+            - generic [ref=e429]: Mário (Nível 01)
+            - generic [ref=e430]: "Saldo: R$ 0,00"
+          - generic [ref=e431]: Sem Boné · Cabelo Bagunçado · Roupa Rasgada
+          - generic [ref=e432]: Olhar cansado no banco da praça
+      - button "Toad Aproximando-se do banco da praça sob a luz do poste noturno “Mamma mia... Mário?! É você mesmo, Fala 1 de 4 Clique na caixa para revelar toda a fala" [ref=e433] [cursor=pointer]:
+        - generic [ref=e434]:
+          - generic [ref=e435]: Toad
+          - generic [ref=e437]: Aproximando-se do banco da praça sob a luz do poste noturno
+        - paragraph [ref=e438]: “Mamma mia... Mário?! É você mesmo,
+        - generic [ref=e440]:
+          - generic [ref=e441]: Fala 1 de 4
+          - generic [ref=e442]: Clique na caixa para revelar toda a fala
+      - generic [ref=e443]:
+        - button "Fala Anterior" [disabled] [ref=e444]
+        - button "Avançar Diálogo (1/4)" [ref=e448] [cursor=pointer]
+      - generic [ref=e452]:
+        - generic [ref=e453]:
+          - generic [ref=e454]: Empréstimo do Amigo Toad
+          - generic [ref=e455]: + R$ 1.500,00
+          - generic [ref=e456]: Para Matrícula + Insumos
+        - generic [ref=e457]:
+          - generic [ref=e458]: Acordo entre Amigos
+          - generic [ref=e459]: R$ 1.800,00
+          - generic [ref=e460]: Pague quando lucrar nas obras
+        - generic [ref=e461]:
+          - generic [ref=e462]: Destino Imediato
+          - generic [ref=e463]: Escola de Aplicadores
+          - generic [ref=e464]: Nível 01 · Bancada 1 m²
+      - button "[ ACEITAR EMPRÉSTIMO DO AMIGO TOAD (+ R$ 1.500) & ENTRAR NA ESCOLA ]" [ref=e465] [cursor=pointer]
+```

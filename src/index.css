@@ -1,0 +1,524 @@
+@import "tailwindcss";
+
+/* ==========================================================================
+   ANIMAÇÕES ELEMENTAIS REALISTAS DA PALAVRA "PORCELANATO":
+   • PORCE: Fogo realista (chamas e brilho pulsante em tons de laranja e vermelho)
+   • LANA:  Líquido de água gotejando (textura fluida com gotas escorrendo da base)
+   • TO:    Gelo/congelamento (textura cristalina congelada, tons cianos, estalagmites e fumaça fria)
+   ========================================================================== */
+
+/* 1. BLOCO "PORCE" — EFEITO DE FOGO REALISTA */
+@keyframes fire-flames-rise {
+  0% {
+    background-position: 50% 100%, 0% 0%;
+    filter: drop-shadow(0 0 8px rgba(251, 146, 60, 0.95))
+      drop-shadow(0 -5px 16px rgba(239, 68, 68, 0.95))
+      drop-shadow(0 -12px 26px rgba(220, 38, 38, 0.8));
+  }
+  33% {
+    background-position: 50% 50%, 50% 50%;
+    filter: drop-shadow(0 0 14px rgba(254, 215, 170, 1))
+      drop-shadow(0 -8px 22px rgba(249, 115, 22, 1))
+      drop-shadow(0 -16px 34px rgba(220, 38, 38, 0.95));
+  }
+  66% {
+    background-position: 50% 10%, 100% 20%;
+    filter: drop-shadow(0 0 11px rgba(251, 191, 36, 1))
+      drop-shadow(0 -6px 20px rgba(234, 88, 12, 0.95))
+      drop-shadow(0 -14px 30px rgba(185, 28, 28, 0.9));
+  }
+  100% {
+    background-position: 50% 100%, 0% 0%;
+    filter: drop-shadow(0 0 8px rgba(251, 146, 60, 0.95))
+      drop-shadow(0 -5px 16px rgba(239, 68, 68, 0.95))
+      drop-shadow(0 -12px 26px rgba(220, 38, 38, 0.8));
+  }
+}
+
+@keyframes fire-flame-tongue {
+  0%, 100% {
+    transform: translateY(0) scaleY(1) skewX(-2deg);
+    opacity: 0.78;
+  }
+  50% {
+    transform: translateY(-4px) scaleY(1.18) skewX(2deg);
+    opacity: 1;
+  }
+}
+
+.element-fire {
+  background-image:
+    radial-gradient(circle at 50% 85%, rgba(255, 255, 255, 0.95) 0%, rgba(254, 240, 138, 0.75) 22%, transparent 60%),
+    linear-gradient(
+      180deg,
+      #fff7ed 0%,
+      #fef08a 14%,
+      #fbbf24 28%,
+      #f97316 46%,
+      #ea580c 64%,
+      #dc2626 82%,
+      #7f1d1d 100%
+    );
+  background-size: 140% 180%, 100% 260%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: fire-flames-rise 2.1s ease-in-out infinite;
+  position: relative;
+  display: inline-block;
+  will-change: filter, background-position;
+}
+
+.element-fire::before {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, rgba(239, 68, 68, 0) 30%, rgba(249, 115, 22, 0.65) 70%, rgba(253, 224, 71, 0.85) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: blur(4px);
+  z-index: -1;
+  animation: fire-flame-tongue 1.15s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+
+/* 2. BLOCO "LANA" — EFEITO LÍQUIDO DE ÁGUA GOTEJANDO */
+@keyframes water-liquid-flow {
+  0% {
+    background-position: 0% 50%;
+    filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.9))
+      drop-shadow(0 4px 14px rgba(2, 132, 199, 0.85));
+  }
+  50% {
+    background-position: 100% 65%;
+    filter: drop-shadow(0 0 16px rgba(125, 211, 252, 1))
+      drop-shadow(0 5px 18px rgba(14, 165, 233, 0.95));
+  }
+  100% {
+    background-position: 0% 50%;
+    filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.9))
+      drop-shadow(0 4px 14px rgba(2, 132, 199, 0.85));
+  }
+}
+
+@keyframes water-drip-fall {
+  0% {
+    transform: translateY(-2px) scaleX(0.95) scaleY(0.4);
+    opacity: 0;
+  }
+  20% {
+    transform: translateY(1px) scaleX(1.05) scaleY(0.95);
+    opacity: 0.95;
+  }
+  65% {
+    transform: translateY(11px) scaleX(0.8) scaleY(1.25);
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(20px) scaleX(0.5) scaleY(0.6);
+    opacity: 0;
+  }
+}
+
+.element-water {
+  background-image:
+    radial-gradient(ellipse at 30% 25%, rgba(255, 255, 255, 0.9) 0%, transparent 45%),
+    linear-gradient(
+      170deg,
+      #e0f2fe 0%,
+      #7dd3fc 18%,
+      #38bdf8 36%,
+      #0284c7 56%,
+      #0369a1 74%,
+      #38bdf8 90%,
+      #bae6fd 100%
+    );
+  background-size: 200% 200%, 240% 240%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: water-liquid-flow 3.2s ease-in-out infinite;
+  position: relative;
+  display: inline-block;
+  will-change: filter, background-position;
+}
+
+.water-drip {
+  position: absolute;
+  bottom: -6px;
+  width: 5px;
+  height: 9px;
+  border-radius: 50% 50% 60% 60% / 35% 35% 65% 65%;
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #7dd3fc 40%, #0284c7 100%);
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.95);
+  pointer-events: none;
+  animation: water-drip-fall 2.1s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* 3. BLOCO "TO" — EFEITO DE GELO / CONGELAMENTO COM ESTALAGMITES E FUMAÇA FRIA */
+@keyframes ice-crystal-glint {
+  0%, 100% {
+    background-position: 0% 50%;
+    filter: drop-shadow(0 0 10px rgba(165, 243, 252, 0.95))
+      drop-shadow(0 0 20px rgba(34, 211, 238, 0.85));
+  }
+  50% {
+    background-position: 100% 50%;
+    filter: drop-shadow(0 0 16px rgba(255, 255, 255, 1))
+      drop-shadow(0 0 28px rgba(6, 182, 212, 1))
+      drop-shadow(0 4px 16px rgba(165, 243, 252, 0.9));
+  }
+}
+
+@keyframes ice-cold-mist-drift {
+  0% {
+    transform: translateY(0) translateX(-3px) scale(0.9);
+    opacity: 0.25;
+  }
+  50% {
+    transform: translateY(-6px) translateX(4px) scale(1.15);
+    opacity: 0.65;
+  }
+  100% {
+    transform: translateY(-12px) translateX(9px) scale(1.3);
+    opacity: 0;
+  }
+}
+
+.element-ice {
+  background-image:
+    linear-gradient(
+      125deg,
+      #ffffff 0%,
+      #cffafe 18%,
+      #67e8f9 34%,
+      #ffffff 48%,
+      #22d3ee 64%,
+      #0891b2 82%,
+      #ecfeff 100%
+    );
+  background-size: 240% 240%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: ice-crystal-glint 3s ease-in-out infinite;
+  position: relative;
+  display: inline-block;
+  will-change: filter, background-position;
+}
+
+.ice-cold-mist {
+  position: absolute;
+  left: -6%;
+  right: -6%;
+  bottom: -10px;
+  height: 14px;
+  background: radial-gradient(ellipse at center, rgba(207, 250, 254, 0.75) 0%, rgba(103, 232, 249, 0.35) 55%, transparent 80%);
+  filter: blur(4px);
+  pointer-events: none;
+  animation: ice-cold-mist-drift 2.8s ease-out infinite;
+}
+
+/* Símbolo Oficial: Capacete/Chapéu 3D de Proteção com P em Alto-Relevo (Balanço Lateral Rotate + Escala Pulsante) */
+@keyframes helmet-hat-entry-pulse {
+  0% {
+    opacity: 0;
+    transform: scale(0.72) rotate(-12deg) translateY(8px);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.09) rotate(5deg) translateY(-3px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg) translateY(0);
+  }
+}
+
+@keyframes helmet-breathing-sheen {
+  0%, 100% {
+    filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.65)) drop-shadow(0 0 10px rgba(251, 191, 36, 0.35));
+    transform: translateY(0) rotate(-4.5deg) scale(1);
+  }
+  25% {
+    filter: drop-shadow(0 11px 22px rgba(0, 0, 0, 0.75)) drop-shadow(0 0 16px rgba(251, 191, 36, 0.55));
+    transform: translateY(-2.5px) rotate(0deg) scale(1.055);
+  }
+  50% {
+    filter: drop-shadow(0 13px 25px rgba(0, 0, 0, 0.82)) drop-shadow(0 0 20px rgba(251, 191, 36, 0.72));
+    transform: translateY(-3.5px) rotate(4.5deg) scale(1.075);
+  }
+  75% {
+    filter: drop-shadow(0 11px 22px rgba(0, 0, 0, 0.75)) drop-shadow(0 0 16px rgba(251, 191, 36, 0.55));
+    transform: translateY(-1.5px) rotate(0deg) scale(1.035);
+  }
+}
+
+.official-helmet-logo {
+  transform-origin: 50% 60%;
+  animation:
+    helmet-hat-entry-pulse 0.85s cubic-bezier(0.34, 1.56, 0.64, 1) 1,
+    helmet-breathing-sheen 3.4s ease-in-out 0.85s infinite;
+  will-change: transform, filter;
+}
+
+/* Logo Volumétrico Metálico "EPOXI PRO 3D" (Cromado + Dourado Extrudado estilo AAA) */
+.epoxi-logo-chrome {
+  background: linear-gradient(
+    180deg,
+    #ffffff 0%,
+    #f8fafc 22%,
+    #cbd5e1 44%,
+    #475569 52%,
+    #94a3b8 62%,
+    #f1f5f9 84%,
+    #64748b 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 1.25px rgba(15, 23, 42, 0.78);
+  filter:
+    drop-shadow(0 1px 0 rgba(255, 255, 255, 0.25))
+    drop-shadow(0 3px 0 rgba(15, 23, 42, 0.96))
+    drop-shadow(0 7px 14px rgba(0, 0, 0, 0.78));
+}
+
+.epoxi-logo-gold {
+  background: linear-gradient(
+    180deg,
+    #fefce8 0%,
+    #fde047 22%,
+    #f59e0b 46%,
+    #78350f 55%,
+    #d97706 68%,
+    #fbbf24 88%,
+    #92400e 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 1.25px rgba(69, 26, 3, 0.84);
+  filter:
+    drop-shadow(0 1px 0 rgba(254, 240, 138, 0.25))
+    drop-shadow(0 3px 0 rgba(69, 26, 3, 0.96))
+    drop-shadow(0 7px 16px rgba(0, 0, 0, 0.8));
+}
+
+.epoxi-logo-subtitle {
+  letter-spacing: 0.14em;
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.96),
+    0 3px 10px rgba(0, 0, 0, 0.82);
+}
+
+/* ==========================================================================
+   EPOXI PRO 3D — SISTEMA VISUAL GLASSMORPHISM & TIPOGRAFIA ARQUITETÔNICA
+   ========================================================================== */
+:root {
+  --font-epoxi-display: 'Outfit', system-ui, -apple-system, sans-serif;
+  --font-epoxi-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-epoxi-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  --epoxi-industrial-blue: #00A2FF;
+  --epoxi-gold: #D4AF37;
+  /* #region Sprint D3 Safe Area Insets (Android WebView / Notch) */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  /* #endregion */
+}
+
+body {
+  font-family: var(--font-epoxi-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* #region Sprint D3 Android WebView Touch, Overscroll & Selection Shield */
+@layer base {
+  html,
+  body,
+  #root {
+    overscroll-behavior: none;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  input,
+  textarea {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  [data-testid="simulation-viewport"] canvas,
+  canvas[data-dpr] {
+    overscroll-behavior: none;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: none;
+  }
+}
+/* #endregion */
+
+.font-epoxi-display {
+  font-family: var(--font-epoxi-display);
+}
+
+.font-epoxi-mono {
+  font-family: var(--font-epoxi-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.epoxi-glass-panel {
+  background: linear-gradient(
+    165deg,
+    rgba(10, 15, 28, 0.88) 0%,
+    rgba(8, 12, 23, 0.84) 100%
+  );
+  backdrop-filter: blur(20px) saturate(135%);
+  -webkit-backdrop-filter: blur(20px) saturate(135%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.epoxi-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.epoxi-scroll::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.35);
+}
+
+.epoxi-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.32);
+  border-radius: 9999px;
+}
+
+.epoxi-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 162, 255, 0.55);
+}
+
+/* ==========================================================================
+   PRÓLOGO DA CAMPANHA — MOVIMENTO CINEMATOGRÁFICO SUAVE (TRANSFORM + OPACITY)
+   ========================================================================== */
+@keyframes prologue-fade-in {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes prologue-copy-enter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes prologue-kenburns-1 {
+  0% {
+    transform: scale(1.01) translate3d(-0.9%, 0.4%, 0);
+  }
+  100% {
+    transform: scale(1.095) translate3d(1.1%, -0.7%, 0);
+  }
+}
+
+@keyframes prologue-kenburns-2 {
+  0% {
+    transform: scale(1.02) translate3d(0.9%, 0.5%, 0);
+  }
+  100% {
+    transform: scale(1.1) translate3d(-1.0%, -0.6%, 0);
+  }
+}
+
+@keyframes prologue-kenburns-3 {
+  0% {
+    transform: scale(1.1) translate3d(-1.2%, -0.6%, 0);
+  }
+  100% {
+    transform: scale(1.02) translate3d(0.8%, 0.4%, 0);
+  }
+}
+
+@keyframes prologue-kenburns-4 {
+  0% {
+    transform: scale(1.02) translate3d(-0.6%, 0.6%, 0);
+  }
+  100% {
+    transform: scale(1.105) translate3d(1.2%, -0.8%, 0);
+  }
+}
+
+.prologue-kenburns-1 {
+  transform-origin: 58% 45%;
+  animation:
+    prologue-fade-in 0.55s ease-out both,
+    prologue-kenburns-1 15s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+
+.prologue-kenburns-2 {
+  transform-origin: 54% 48%;
+  animation:
+    prologue-fade-in 0.55s ease-out both,
+    prologue-kenburns-2 15s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+
+.prologue-kenburns-3 {
+  transform-origin: 42% 58%;
+  animation:
+    prologue-fade-in 0.55s ease-out both,
+    prologue-kenburns-3 15s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+
+.prologue-kenburns-4 {
+  transform-origin: 62% 40%;
+  animation:
+    prologue-fade-in 0.55s ease-out both,
+    prologue-kenburns-4 15s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+
+.prologue-copy-enter {
+  animation: prologue-copy-enter 0.38s ease-out both;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .element-fire,
+  .element-water,
+  .element-ice,
+  .official-helmet-logo,
+  .prologue-kenburns-1,
+  .prologue-kenburns-2,
+  .prologue-kenburns-3,
+  .prologue-kenburns-4,
+  .prologue-copy-enter {
+    animation: none !important;
+  }
+}
+
+[data-gp-focused="true"] {
+  outline: 2.5px solid #22d3ee !important;
+  outline-offset: 2px;
+  box-shadow:
+    0 0 0 4px rgba(34, 211, 238, 0.24),
+    0 0 18px rgba(34, 211, 238, 0.55) !important;
+}

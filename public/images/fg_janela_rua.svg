@@ -1,0 +1,196 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900">
+  <defs>
+    <linearGradient id="poleGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#a5a9ad" />
+      <stop offset="48%" stop-color="#c3c7cb" />
+      <stop offset="100%" stop-color="#878c91" />
+    </linearGradient>
+
+    <linearGradient id="wallPlasterGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#dfd3c0" />
+      <stop offset="65%" stop-color="#cfc1ab" />
+      <stop offset="100%" stop-color="#b8a890" />
+    </linearGradient>
+
+    <linearGradient id="ceramicCapGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c96844" />
+      <stop offset="55%" stop-color="#ae4e2e" />
+      <stop offset="100%" stop-color="#83361d" />
+    </linearGradient>
+
+    <linearGradient id="gateSteelGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#2c3746" />
+      <stop offset="50%" stop-color="#3c4a5c" />
+      <stop offset="100%" stop-color="#242e3b" />
+    </linearGradient>
+  </defs>
+
+  <!-- 1. Poste de concreto na lateral esquerda com 3 fios finos cruzando o ceu -->
+  <g id="poste_e_fios">
+    <!-- 3 fios finos cruzando o ceu (da cruzeta do poste ate a direita) -->
+    <path d="M474,218 Q1030,272 1600,206" fill="none" stroke="#1f2937" stroke-width="2.2" />
+    <path d="M510,224 Q1060,282 1600,224" fill="none" stroke="#273242" stroke-width="1.9" />
+    <path d="M492,262 Q1045,326 1600,264" fill="none" stroke="#334155" stroke-width="1.7" />
+
+    <!-- Poste de concreto duplo-T -->
+    <polygon points="468,0 502,0 510,635 460,635" fill="url(#poleGrad)" />
+    <!-- Sulco caracteristico do poste duplo-T -->
+    <polygon points="481,0 489,0 491,635 479,635" fill="#7c8187" opacity="0.55" />
+
+    <!-- Cruzeta superior e isoladores -->
+    <rect x="444" y="216" width="84" height="10" rx="2" fill="#6b7280" />
+    <rect x="444" y="216" width="84" height="3" fill="#9ca3af" />
+    <rect x="470" y="207" width="8" height="10" rx="2" fill="#cbd5e1" />
+    <rect x="506" y="207" width="8" height="10" rx="2" fill="#cbd5e1" />
+    <!-- Suporte inferior do 3o fio -->
+    <rect x="476" y="256" width="24" height="7" rx="1" fill="#64748b" />
+    <circle cx="492" cy="260" r="4" fill="#cbd5e1" />
+  </g>
+
+  <!-- 2. Muro baixo do quintal com pingadeira ceramica (lados esquerdo e direito, centro vazado para o portao) -->
+  <g id="muro_quintal">
+    <!-- Muro esquerdo -->
+    <rect x="0" y="616" width="560" height="284" fill="url(#wallPlasterGrad)" />
+    <rect x="0" y="838" width="560" height="62" fill="#9e927f" opacity="0.45" />
+    <!-- Textura discreta de reboco -->
+    <g fill="#9e8f79" opacity="0.22">
+      <rect x="75" y="665" width="44" height="6" rx="2" />
+      <rect x="210" y="715" width="60" height="7" rx="2" />
+      <rect x="385" y="685" width="52" height="5" rx="2" />
+      <rect x="135" y="790" width="48" height="6" rx="2" />
+    </g>
+    <!-- Pingadeira ceramica esquerda -->
+    <rect x="0" y="596" width="564" height="20" fill="url(#ceramicCapGrad)" />
+    <line x1="0" y1="616" x2="564" y2="616" stroke="#6d2a15" stroke-width="3" />
+    <!-- Juntas das pecas ceramicas -->
+    <g stroke="#752f18" stroke-width="2" opacity="0.65">
+      <line x1="95" y1="596" x2="95" y2="616" />
+      <line x1="190" y1="596" x2="190" y2="616" />
+      <line x1="285" y1="596" x2="285" y2="616" />
+      <line x1="380" y1="596" x2="380" y2="616" />
+      <line x1="475" y1="596" x2="475" y2="616" />
+    </g>
+    <!-- Pilar esquerdo do portao -->
+    <rect x="536" y="518" width="32" height="382" fill="#d5c8b4" />
+    <rect x="530" y="504" width="44" height="16" fill="url(#ceramicCapGrad)" />
+
+    <!-- Muro direito -->
+    <rect x="1040" y="616" width="560" height="284" fill="url(#wallPlasterGrad)" />
+    <rect x="1040" y="838" width="560" height="62" fill="#9e927f" opacity="0.45" />
+    <g fill="#9e8f79" opacity="0.22">
+      <rect x="1125" y="672" width="50" height="6" rx="2" />
+      <rect x="1295" y="726" width="64" height="7" rx="2" />
+      <rect x="1450" y="660" width="46" height="5" rx="2" />
+      <rect x="1190" y="795" width="54" height="6" rx="2" />
+    </g>
+    <!-- Pingadeira ceramica direita -->
+    <rect x="1036" y="596" width="564" height="20" fill="url(#ceramicCapGrad)" />
+    <line x1="1036" y1="616" x2="1600" y2="616" stroke="#6d2a15" stroke-width="3" />
+    <g stroke="#752f18" stroke-width="2" opacity="0.65">
+      <line x1="1125" y1="596" x2="1125" y2="616" />
+      <line x1="1220" y1="596" x2="1220" y2="616" />
+      <line x1="1315" y1="596" x2="1315" y2="616" />
+      <line x1="1410" y1="596" x2="1410" y2="616" />
+      <line x1="1505" y1="596" x2="1505" y2="616" />
+    </g>
+    <!-- Pilar direito do portao -->
+    <rect x="1032" y="518" width="32" height="382" fill="#d5c8b4" />
+    <rect x="1026" y="504" width="44" height="16" fill="url(#ceramicCapGrad)" />
+  </g>
+
+  <!-- 3. Portao com grade vazada no meio (centro 100% transparente entre as grades) -->
+  <g id="portao_grade_vazada">
+    <!-- Quadro perimetral do portao -->
+    <rect x="568" y="528" width="464" height="12" fill="url(#gateSteelGrad)" />
+    <rect x="568" y="528" width="12" height="372" fill="url(#gateSteelGrad)" />
+    <rect x="1020" y="528" width="12" height="372" fill="url(#gateSteelGrad)" />
+    <!-- Travessa intermediaria acima da chapa baixa -->
+    <rect x="568" y="726" width="464" height="12" fill="url(#gateSteelGrad)" />
+
+    <!-- Chapa fechada inferior do portao (y=738..900) -->
+    <rect x="580" y="738" width="440" height="162" fill="#2b3644" />
+    <rect x="594" y="752" width="412" height="136" fill="#344252" />
+
+    <!-- Grades verticais vazadas (deixando ver a rua e casas atras) -->
+    <g fill="#2e3a49">
+      <rect x="614" y="512" width="8" height="220" />
+      <rect x="656" y="512" width="8" height="220" />
+      <rect x="698" y="512" width="8" height="220" />
+      <rect x="740" y="512" width="8" height="220" />
+      <rect x="782" y="512" width="8" height="220" />
+      <rect x="824" y="512" width="8" height="220" />
+      <rect x="866" y="512" width="8" height="220" />
+      <rect x="908" y="512" width="8" height="220" />
+      <rect x="950" y="512" width="8" height="220" />
+      <rect x="992" y="512" width="8" height="220" />
+    </g>
+    <!-- Pontas de lanca discretas no topo das grades -->
+    <g fill="#1f2937">
+      <polygon points="618,496 613,512 623,512" />
+      <polygon points="660,496 655,512 665,512" />
+      <polygon points="702,496 697,512 707,512" />
+      <polygon points="744,496 739,512 749,512" />
+      <polygon points="786,496 781,512 791,512" />
+      <polygon points="828,496 823,512 833,512" />
+      <polygon points="870,496 865,512 875,512" />
+      <polygon points="912,496 907,512 917,512" />
+      <polygon points="954,496 949,512 959,512" />
+      <polygon points="996,496 991,512 1001,512" />
+    </g>
+    <!-- Travessa horizontal mediana fina da grade -->
+    <rect x="578" y="564" width="444" height="7" fill="#3a4859" />
+    <!-- Caixa da fechadura e macaneta -->
+    <rect x="998" y="684" width="26" height="44" rx="2" fill="#1e293b" />
+    <circle cx="1008" cy="706" r="4" fill="#cbd5e1" />
+  </g>
+
+  <!-- 4. Galhos e folhagem de arvore entrando no canto superior direito -->
+  <g id="arvore_canto_superior_direito">
+    <!-- Galhos lenhosos -->
+    <path d="M1600,48 C1440,95 1295,148 1110,248 C1050,280 995,315 955,342" fill="none" stroke="#473425" stroke-width="18" stroke-linecap="round" />
+    <path d="M1420,108 C1345,152 1265,205 1175,295" fill="none" stroke="#4f3a29" stroke-width="11" stroke-linecap="round" />
+    <path d="M1265,172 C1195,165 1120,176 1045,212" fill="none" stroke="#533d2b" stroke-width="8" stroke-linecap="round" />
+    <path d="M1510,162 C1415,215 1320,262 1235,342" fill="none" stroke="#493526" stroke-width="9" stroke-linecap="round" />
+
+    <!-- Camada traseira de folhas (verde escuro) -->
+    <g fill="#264f24">
+      <ellipse cx="1510" cy="75" rx="75" ry="42" transform="rotate(-18 1510 75)" />
+      <ellipse cx="1370" cy="115" rx="72" ry="38" transform="rotate(-24 1370 115)" />
+      <ellipse cx="1235" cy="168" rx="64" ry="34" transform="rotate(-16 1235 168)" />
+      <ellipse cx="1105" cy="222" rx="58" ry="30" transform="rotate(-28 1105 222)" />
+      <ellipse cx="1430" cy="195" rx="68" ry="36" transform="rotate(-12 1430 195)" />
+      <ellipse cx="1285" cy="252" rx="62" ry="32" transform="rotate(-22 1285 252)" />
+      <ellipse cx="1170" cy="304" rx="52" ry="26" transform="rotate(-18 1170 304)" />
+      <ellipse cx="1015" cy="285" rx="46" ry="24" transform="rotate(-32 1015 285)" />
+      <ellipse cx="1540" cy="195" rx="64" ry="38" transform="rotate(-10 1540 195)" />
+    </g>
+
+    <!-- Camada media de folhas (verde medio natural) -->
+    <g fill="#387032">
+      <ellipse cx="1555" cy="48" rx="65" ry="34" transform="rotate(-14 1555 48)" />
+      <ellipse cx="1445" cy="94" rx="58" ry="30" transform="rotate(-20 1445 94)" />
+      <ellipse cx="1310" cy="145" rx="54" ry="28" transform="rotate(-15 1310 145)" />
+      <ellipse cx="1180" cy="198" rx="48" ry="24" transform="rotate(-26 1180 198)" />
+      <ellipse cx="1065" cy="242" rx="42" ry="22" transform="rotate(-20 1065 242)" />
+      <ellipse cx="972" cy="316" rx="34" ry="18" transform="rotate(-28 972 316)" />
+      <ellipse cx="1485" cy="170" rx="56" ry="28" transform="rotate(-12 1485 170)" />
+      <ellipse cx="1352" cy="232" rx="52" ry="26" transform="rotate(-18 1352 232)" />
+      <ellipse cx="1238" cy="292" rx="44" ry="22" transform="rotate(-14 1238 292)" />
+      <ellipse cx="1395" cy="298" rx="46" ry="24" transform="rotate(-10 1395 298)" />
+    </g>
+
+    <!-- Folhas iluminadas pelo sol (verde claro) -->
+    <g fill="#5b9644">
+      <ellipse cx="1485" cy="64" rx="36" ry="18" transform="rotate(-22 1485 64)" />
+      <ellipse cx="1340" cy="118" rx="34" ry="16" transform="rotate(-18 1340 118)" />
+      <ellipse cx="1212" cy="166" rx="32" ry="15" transform="rotate(-25 1212 166)" />
+      <ellipse cx="1088" cy="210" rx="28" ry="14" transform="rotate(-22 1088 210)" />
+      <ellipse cx="998" cy="256" rx="24" ry="12" transform="rotate(-30 998 256)" />
+      <ellipse cx="1420" cy="158" rx="32" ry="16" transform="rotate(-15 1420 158)" />
+      <ellipse cx="1276" cy="238" rx="30" ry="14" transform="rotate(-20 1276 238)" />
+      <ellipse cx="1138" cy="290" rx="26" ry="13" transform="rotate(-16 1138 290)" />
+      <ellipse cx="1338" cy="285" rx="28" ry="14" transform="rotate(-12 1338 285)" />
+      <ellipse cx="1520" cy="138" rx="34" ry="16" transform="rotate(-18 1520 138)" />
+    </g>
+  </g>
+</svg>

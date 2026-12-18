@@ -1,0 +1,6 @@
+{
+  "summary": "Plano cirurgico para substituir o entregador antigo estatico pelo novo GLB animado (Draco + Mixamo) registrado como \"entregador\", com SkeletonUtils.clone, AnimationMixer para caminhar/olhar ao redor sincronizado com a velocidade e ajuste aditivo suave dos bracos no carrinho e na caixa de 5 kg.",
+  "updatedAt": "2026-12-01T20:57:09.834547524Z",
+  "requestFeedback": true,
+  "userFacing": true
+}

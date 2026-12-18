@@ -1,0 +1,39 @@
+<!-- Container de Diálogo Compacto na Base -->
+<div id="dialog-box" style="
+    position: absolute; 
+    bottom: 15px; 
+    left: 20px; 
+    right: 20px; 
+    background: rgba(2, 6, 23, 0.92); 
+    border: 1px solid rgba(59, 130, 246, 0.4); 
+    border-radius: 12px; 
+    padding: 12px 18px; 
+    display: flex; 
+    align-items: center; 
+    gap: 15px; 
+    backdrop-filter: blur(8px);
+    z-index: 100;
+">
+    <!-- Ícone ou Avatar do Personagem -->
+    <div id="speaker-avatar" style="font-weight: bold; color: #38bdf8; min-width: 90px; font-size: 14px;">
+        Buiu:
+    </div>
+    
+    <!-- Texto da Fala -->
+    <div id="speaker-text" style="color: #f1f5f9; font-size: 13px; line-height: 1.4; flex: 1;">
+        "Os tempos dourados haviam ficado para trás..."
+    </div>
+
+    <!-- Botão de Avançar Discreto -->
+    <button onclick="nextDialogue()" style="
+        background: #2563eb; 
+        color: white; 
+        border: none; 
+        padding: 6px 14px; 
+        border-radius: 8px; 
+        font-size: 12px; 
+        cursor: pointer;
+    ">
+        Próxima Fala &rarr;
+    </button>
+</div>
