@@ -26,6 +26,10 @@ Arquivos grandes (`src/scene/workstation.ts`, `src/scene/paulao.ts`, `src/scene/
 2. **Nunca** reescrever arquivos inteiros.
 3. Alterar **1 arquivo** e **1 micro-objetivo** por turno.
 
+## Uso de Modelos & Cotas (Terceiros 5h/Semanal)
+- **Gemini (`Hydrogen` / `Carbon` / `Neon`)**: usar por padrão para triagem, buscas, patches, `npx.cmd tsc --noEmit` e commits.
+- **Claude (cota de terceiros — janela 5h / semanal)**: reservar apenas para desempate arquitetural ou bug que falhou no Gemini, sempre com escopo fechado.
+
 ## Próximo Marco Prioritário (Entrega 19/12)
 1. Finalizar o ajuste do `rolo_primer`.
 2. Implementar o **Plano Tecnopoxi** no mesmo código-base:

@@ -3168,8 +3168,8 @@ export function createCategoryDefaultContextEntry(
 
   if (isRoloPrimerRightHand) {
     return {
-      objectPos: { x: 0.08, y: -0.02, z: -0.18 },
-      objectRotDeg: { x: 0, y: 0, z: 0 },
+      objectPos: { x: 0.581, y: 0.1476, z: -0.4305 },
+      objectRotDeg: { x: 75.69, y: 24.2, z: -125.43 },
       objectScale: 1,
       leftArmPos: { x: 0, y: 0, z: 0 },
       leftArmRotDeg: { x: 0, y: 0, z: 0 },
@@ -3186,7 +3186,7 @@ export function createCategoryDefaultContextEntry(
         rightArmJoints: {
           shoulder: { x: 0, y: 0, z: 0 },
           elbowFlex: 0,
-          wrist: { x: 0, y: 0, z: 0 },
+          wrist: { x: -25.6, y: -1.08, z: -13.21 },
         },
         leftFingers: { gripClosePct: 0, thumbPct: 0, indexPct: 0, middleRingPinkyPct: 0 },
         rightFingers: { gripClosePct: 0, thumbPct: 0, indexPct: 0, middleRingPinkyPct: 0 },
