@@ -3168,8 +3168,8 @@ export function createCategoryDefaultContextEntry(
 
   if (isRoloPrimerRightHand) {
     return {
-      objectPos: { x: 0.814, y: -0.011, z: -0.473 },
-      objectRotDeg: { x: 54, y: 6, z: 0 },
+      objectPos: { x: 0.08, y: -0.02, z: -0.18 },
+      objectRotDeg: { x: 0, y: 0, z: 0 },
       objectScale: 1,
       leftArmPos: { x: 0, y: 0, z: 0 },
       leftArmRotDeg: { x: 0, y: 0, z: 0 },
@@ -3207,8 +3207,8 @@ export function createCategoryDefaultContextEntry(
 
   if (isRoloPrimerTwoHands) {
     return {
-      objectPos: { x: 0.2293, y: -0.1584, z: -0.4287 },
-      objectRotDeg: { x: 99.4, y: -2.45, z: 180 },
+      objectPos: { x: 0.08, y: -0.04, z: -0.22 },
+      objectRotDeg: { x: 0, y: 0, z: 0 },
       objectScale: 1,
       leftArmPos: { x: -0.6615, y: 0.2081, z: 1.0758 },
       leftArmRotDeg: { x: 0, y: 0, z: 0 },
@@ -3429,7 +3429,7 @@ function loadUniversalCalibrationFromStorage(): void {
     const needsBucket2TwoHandsMigration = parsed.bucket2TwoHandsPivotV1 !== true;
     const needsBucket2RightHandMigration = parsed.bucket2RightHandPivotV1 !== true;
     const needsRoloPrimerTwoHandsMigration = parsed.roloPrimerTwoHandsPivotV1 !== true;
-    const needsRoloPrimerIndependentPoseMigration = parsed.roloPrimerIndependentPoseV3 !== true;
+    const needsRoloPrimerIndependentPoseMigration = parsed.roloPrimerIndependentPoseV4 !== true;
     let migratedHeatGun3p = false;
     let migratedBucket2TwoHands = false;
     let migratedBucket2RightHand = false;
@@ -3462,6 +3462,7 @@ function loadUniversalCalibrationFromStorage(): void {
           itemId === 'bucket2RightHandPivotV1' ||
           itemId === 'roloPrimerTwoHandsPivotV1' ||
           itemId === 'roloPrimerIndependentPoseV3' ||
+          itemId === 'roloPrimerIndependentPoseV4' ||
           !ctxMapRaw ||
           typeof ctxMapRaw !== 'object'
         ) {
@@ -3562,7 +3563,7 @@ function saveUniversalCalibrationToStorage(): void {
       bucket2TwoHandsPivotV1: true,
       bucket2RightHandPivotV1: true,
       roloPrimerTwoHandsPivotV1: true,
-      roloPrimerIndependentPoseV3: true,
+      roloPrimerIndependentPoseV4: true,
       activeItemId: universalRuntimeState.activeItemId,
       activeContextId: universalRuntimeState.activeContextId,
       catalog: catalogObj,
