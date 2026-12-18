@@ -50,6 +50,7 @@ import {
   getDevStaticPoseFreezeState,
   getUniversalCalibratableItems,
   getUniversalCalibratorState,
+  getRawUniversalItemContextCalibration,
   getUniversalItemContextCalibration,
   isDevCalibrationNonZero,
   isStaticPoseTargetId,
@@ -85,6 +86,10 @@ import {
   setUniversalObjectTransformAxis,
   setUniversalPanelOpen,
   setUniversalSimulateActionR2,
+  setUniversalEditingKeyframe,
+  setUniversalDevActionPhaseOverride,
+  copyBasePoseToActionEndPose,
+  clearActionEndPose,
   setUniversalTorsoPelvisPatch,
   applyUniversalPosturePreset,
   selectCurrentlyEquippedItemInUniversalCalibrator,
@@ -1141,10 +1146,21 @@ export const DevCalibrationPanel: React.FC = () => {
   const activeUnivContextMeta =
     UNIVERSAL_CALIBRATION_CONTEXTS.find((c) => c.id === activeUnivContextId) ??
     UNIVERSAL_CALIBRATION_CONTEXTS[0];
-  const activeUnivEntry = getUniversalItemContextCalibration(
+  const rawUnivEntry = getRawUniversalItemContextCalibration(
     activeUnivItemId,
     activeUnivContextId
   );
+  const isEditingEndPose =
+    activeUnivContextId === '3p_two_hands' &&
+    univState.editingKeyframe === 'end' &&
+    Boolean(rawUnivEntry.actionEndPose);
+  const activeUnivEntry =
+    isEditingEndPose && rawUnivEntry.actionEndPose
+      ? {
+          ...rawUnivEntry,
+          ...rawUnivEntry.actionEndPose,
+        }
+      : rawUnivEntry;
 
   const socketState = getDevSocketPoseState();
   const activeSocketPoseId = socketState.activePoseId;
@@ -2320,6 +2336,129 @@ export const DevCalibrationPanel: React.FC = () => {
               </span>
             </button>
           </div>
+
+          {/* 3b. Controle de 2 Keyframes (0% Empurrada -> 100% Puxada) para 3p_two_hands */}
+          {activeUnivContextId === '3p_two_hands' && (
+            <div className="p-2 rounded-lg bg-slate-900/90 border border-indigo-500/40 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-bold text-indigo-200 uppercase tracking-wider">
+                  Keyframes R2 (0% ↔ 100%)
+                </span>
+                <span className="text-[9px] font-mono text-slate-400">
+                  {rawUnivEntry.actionEndPose ? 'Puxada definida' : 'Sem puxada'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  data-testid="dev-universal-keyframe-base"
+                  onClick={() => setUniversalEditingKeyframe('base')}
+                  className={`px-2 py-1.5 rounded border text-[10px] font-bold transition-colors cursor-pointer ${
+                    !isEditingEndPose
+                      ? 'bg-cyan-500/20 border-cyan-400 text-cyan-100'
+                      : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  Base / Empurrada (0%)
+                </button>
+                <button
+                  type="button"
+                  data-testid="dev-universal-keyframe-end"
+                  onClick={() => setUniversalEditingKeyframe('end')}
+                  className={`px-2 py-1.5 rounded border text-[10px] font-bold transition-colors cursor-pointer ${
+                    isEditingEndPose
+                      ? 'bg-indigo-500/25 border-indigo-400 text-indigo-100'
+                      : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  Pico da Puxada (100%)
+                </button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  data-testid="dev-universal-copy-base-to-end"
+                  onClick={() =>
+                    copyBasePoseToActionEndPose(activeUnivItemId, activeUnivContextId)
+                  }
+                  className="px-2 py-1 rounded border border-slate-700 bg-slate-800/80 hover:bg-slate-700/80 text-[10px] font-semibold text-slate-200 transition-colors cursor-pointer"
+                >
+                  Copiar da Base
+                </button>
+                <button
+                  type="button"
+                  data-testid="dev-universal-clear-end-pose"
+                  disabled={!rawUnivEntry.actionEndPose}
+                  onClick={() => clearActionEndPose(activeUnivItemId, activeUnivContextId)}
+                  className="px-2 py-1 rounded border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 disabled:opacity-40 disabled:cursor-not-allowed text-[10px] font-semibold text-rose-200 transition-colors cursor-pointer"
+                >
+                  Limpar Puxada
+                </button>
+              </div>
+
+              <div className="space-y-1 pt-1 border-t border-slate-800/80">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-semibold text-slate-300">
+                    Testar Fase R2 (0% - 100%)
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] font-mono text-indigo-200">
+                      {Math.round((univState.devActionPhaseOverride ?? 0) * 100)}%
+                    </span>
+                    <button
+                      type="button"
+                      data-testid="dev-universal-freeze-phase-toggle"
+                      onClick={() =>
+                        setUniversalDevActionPhaseOverride(
+                          univState.devActionPhaseOverride !== null ? null : 0.5
+                        )
+                      }
+                      className={`px-1.5 py-0.5 rounded border text-[9px] font-bold uppercase cursor-pointer ${
+                        univState.devActionPhaseOverride !== null
+                          ? 'bg-amber-500/25 border-amber-400 text-amber-200'
+                          : 'bg-slate-800 border-slate-700 text-slate-400'
+                      }`}
+                    >
+                      {univState.devActionPhaseOverride !== null ? 'Congelar Fase: ON' : 'Congelar Fase'}
+                    </button>
+                  </div>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  value={univState.devActionPhaseOverride ?? 0}
+                  onChange={(e) => setUniversalDevActionPhaseOverride(parseFloat(e.target.value))}
+                  className="w-full accent-indigo-400 cursor-pointer"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[10px]">
+                  <span className="font-semibold text-slate-300">Velocidade R2</span>
+                  <span className="font-mono text-cyan-200">
+                    {rawUnivEntry.actionDynamics.speed.toFixed(2)}x
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={0.2}
+                  max={1.5}
+                  step={0.05}
+                  value={Math.min(1.5, Math.max(0.2, rawUnivEntry.actionDynamics.speed))}
+                  onChange={(e) =>
+                    setUniversalActionDynamicsPatch(activeUnivItemId, activeUnivContextId, {
+                      speed: parseFloat(e.target.value),
+                    })
+                  }
+                  className="w-full accent-cyan-400 cursor-pointer"
+                />
+              </div>
+            </div>
+          )}
 
           <button
             type="button"

@@ -2741,6 +2741,18 @@ export const UNIVERSAL_GIZMO_TARGETS: ReadonlyArray<UniversalGizmoTargetMeta> = 
   { id: 'right_leg', label: 'Perna Direita (Quadril)', shortLabel: 'Perna D', recommendedMode: 'rotate' },
 ];
 
+export interface UniversalActionKeyframePose {
+  objectPos: DevCalibrationVec3;
+  objectRotDeg: DevCalibrationVec3;
+  leftArmPos: DevCalibrationVec3;
+  leftArmRotDeg: DevCalibrationVec3;
+  rightArmPos: DevCalibrationVec3;
+  rightArmRotDeg: DevCalibrationVec3;
+  bodyPose: UniversalFullBodyPose;
+}
+
+export type UniversalEditingKeyframe = 'base' | 'end';
+
 export interface UniversalContextCalibrationEntry {
   objectPos: DevCalibrationVec3;
   objectRotDeg: DevCalibrationVec3;
@@ -2752,6 +2764,7 @@ export interface UniversalContextCalibrationEntry {
   bodyPose: UniversalFullBodyPose;
   actionDynamics: UniversalActionDynamicsConfig;
   independentPoseOverride?: boolean;
+  actionEndPose?: UniversalActionKeyframePose;
 }
 
 export type UniversalItemContextMap = Record<
@@ -3324,6 +3337,8 @@ export interface UniversalCalibratorRuntimeState {
   gizmoTarget: UniversalGizmoTargetId;
   gizmoMode: UniversalGizmoMode;
   isGizmoDragging: boolean;
+  editingKeyframe: UniversalEditingKeyframe;
+  devActionPhaseOverride: number | null;
 }
 
 const universalRuntimeState: UniversalCalibratorRuntimeState = {
@@ -3335,7 +3350,40 @@ const universalRuntimeState: UniversalCalibratorRuntimeState = {
   gizmoTarget: 'object',
   gizmoMode: 'translate',
   isGizmoDragging: false,
+  editingKeyframe: 'base',
+  devActionPhaseOverride: null,
 };
+
+function cloneActionKeyframeFromEntry(
+  entry: UniversalContextCalibrationEntry
+): UniversalActionKeyframePose {
+  return {
+    objectPos: { ...entry.objectPos },
+    objectRotDeg: { ...entry.objectRotDeg },
+    leftArmPos: { ...entry.leftArmPos },
+    leftArmRotDeg: { ...entry.leftArmRotDeg },
+    rightArmPos: { ...entry.rightArmPos },
+    rightArmRotDeg: { ...entry.rightArmRotDeg },
+    bodyPose: cloneFullBodyPose(entry.bodyPose),
+  };
+}
+
+function sanitizeActionKeyframePose(
+  raw: unknown,
+  fallback: UniversalContextCalibrationEntry
+): UniversalActionKeyframePose | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const obj = raw as Record<string, unknown>;
+  return {
+    objectPos: sanitizeVec3(obj.objectPos, fallback.objectPos, -2.5, 2.5),
+    objectRotDeg: sanitizeVec3(obj.objectRotDeg, fallback.objectRotDeg, -180, 180),
+    leftArmPos: sanitizeVec3(obj.leftArmPos, fallback.leftArmPos, -2.0, 2.0),
+    leftArmRotDeg: sanitizeVec3(obj.leftArmRotDeg, fallback.leftArmRotDeg, -180, 180),
+    rightArmPos: sanitizeVec3(obj.rightArmPos, fallback.rightArmPos, -2.0, 2.0),
+    rightArmRotDeg: sanitizeVec3(obj.rightArmRotDeg, fallback.rightArmRotDeg, -180, 180),
+    bodyPose: sanitizeFullBodyPose(obj.bodyPose, fallback.bodyPose),
+  };
+}
 
 function sanitizeContextEntry(
   raw: unknown,
@@ -3400,6 +3448,9 @@ function sanitizeContextEntry(
         : fallback.actionDynamics.smoothing,
     },
     independentPoseOverride: Boolean(obj.independentPoseOverride),
+    ...(obj.actionEndPose && typeof obj.actionEndPose === 'object'
+      ? { actionEndPose: sanitizeActionKeyframePose(obj.actionEndPose, fallback) }
+      : {}),
   };
 }
 
@@ -3616,7 +3667,20 @@ export function getUniversalCalibratorState(): UniversalCalibratorRuntimeState {
   return universalRuntimeState;
 }
 
-export function getUniversalItemContextCalibration(
+export type UniversalInterpolatedEntryResolver = (
+  itemId: string,
+  contextId: UniversalCalibrationContextId
+) => UniversalContextCalibrationEntry | null;
+
+let activeInterpolatedEntryResolver: UniversalInterpolatedEntryResolver | null = null;
+
+export function registerUniversalInterpolatedEntryResolver(
+  resolver: UniversalInterpolatedEntryResolver | null
+): void {
+  activeInterpolatedEntryResolver = resolver;
+}
+
+function getRawUniversalEntry(
   itemId: string,
   contextId: UniversalCalibrationContextId
 ): UniversalContextCalibrationEntry {
@@ -3626,6 +3690,85 @@ export function getUniversalItemContextCalibration(
     itemCalibrationRegistry[cleanId] = createCategoryDefaultItemContextMap(desc.category, cleanId);
   }
   return itemCalibrationRegistry[cleanId][contextId];
+}
+
+export function getRawUniversalItemContextCalibration(
+  itemId: string,
+  contextId: UniversalCalibrationContextId
+): UniversalContextCalibrationEntry {
+  return getRawUniversalEntry(itemId, contextId);
+}
+
+const _editingEndViewFallback = createDefaultFullBodyPose();
+const _editingEndView: UniversalContextCalibrationEntry = {
+  objectPos: { x: 0, y: 0, z: 0 },
+  objectRotDeg: { x: 0, y: 0, z: 0 },
+  objectScale: 1,
+  leftArmPos: { x: 0, y: 0, z: 0 },
+  leftArmRotDeg: { x: 0, y: 0, z: 0 },
+  rightArmPos: { x: 0, y: 0, z: 0 },
+  rightArmRotDeg: { x: 0, y: 0, z: 0 },
+  bodyPose: _editingEndViewFallback,
+  actionDynamics: {
+    pattern: 'sweep_back_forth',
+    amplitude: 1,
+    speed: 1,
+    workOffsetPos: { x: 0, y: 0, z: 0 },
+    workOffsetRotDeg: { x: 0, y: 0, z: 0 },
+    smoothing: 0.85,
+  },
+};
+
+function isEditingEndKeyframeFor(
+  itemId: string,
+  contextId: UniversalCalibrationContextId,
+  rawEntry: UniversalContextCalibrationEntry
+): rawEntry is UniversalContextCalibrationEntry & { actionEndPose: UniversalActionKeyframePose } {
+  return (
+    universalRuntimeState.editingKeyframe === 'end' &&
+    contextId === '3p_two_hands' &&
+    itemId === universalRuntimeState.activeItemId &&
+    contextId === universalRuntimeState.activeContextId &&
+    Boolean(rawEntry.actionEndPose)
+  );
+}
+
+function getEditablePoseTarget(
+  itemId: string,
+  contextId: UniversalCalibrationContextId
+): { rawEntry: UniversalContextCalibrationEntry; pose: UniversalActionKeyframePose } {
+  const rawEntry = getRawUniversalEntry(itemId, contextId);
+  if (isEditingEndKeyframeFor(itemId, contextId, rawEntry)) {
+    return { rawEntry, pose: rawEntry.actionEndPose };
+  }
+  return { rawEntry, pose: rawEntry };
+}
+
+export function getUniversalItemContextCalibration(
+  itemId: string,
+  contextId: UniversalCalibrationContextId
+): UniversalContextCalibrationEntry {
+  const rawEntry = getRawUniversalEntry(itemId, contextId);
+  if (isEditingEndKeyframeFor(itemId, contextId, rawEntry)) {
+    const endPose = rawEntry.actionEndPose;
+    _editingEndView.objectPos = endPose.objectPos;
+    _editingEndView.objectRotDeg = endPose.objectRotDeg;
+    _editingEndView.objectScale = rawEntry.objectScale;
+    _editingEndView.leftArmPos = endPose.leftArmPos;
+    _editingEndView.leftArmRotDeg = endPose.leftArmRotDeg;
+    _editingEndView.rightArmPos = endPose.rightArmPos;
+    _editingEndView.rightArmRotDeg = endPose.rightArmRotDeg;
+    _editingEndView.bodyPose = endPose.bodyPose;
+    _editingEndView.actionDynamics = rawEntry.actionDynamics;
+    _editingEndView.independentPoseOverride = rawEntry.independentPoseOverride;
+    _editingEndView.actionEndPose = endPose;
+    return _editingEndView;
+  }
+  if (activeInterpolatedEntryResolver) {
+    const interpolated = activeInterpolatedEntryResolver(itemId, contextId);
+    if (interpolated) return interpolated;
+  }
+  return rawEntry;
 }
 
 export function isUniversalBodyPoseNonZero(pose: UniversalFullBodyPose | null | undefined): boolean {
@@ -3672,12 +3815,13 @@ export function isUniversalContextEntryModified(
   itemId: string,
   contextId: UniversalCalibrationContextId
 ): boolean {
-  const entry = getUniversalItemContextCalibration(itemId, contextId);
+  const entry = getRawUniversalEntry(itemId, contextId);
   const desc = dynamicItemCatalog.get(itemId);
   const def = createCategoryDefaultContextEntry(desc?.category ?? inferUniversalItemCategory(itemId), contextId, itemId);
   const hasVecDiff = (a: DevCalibrationVec3, b: DevCalibrationVec3) =>
     Math.abs(a.x - b.x) > 1e-4 || Math.abs(a.y - b.y) > 1e-4 || Math.abs(a.z - b.z) > 1e-4;
   return (
+    Boolean(entry.actionEndPose) ||
     hasVecDiff(entry.objectPos, def.objectPos) ||
     hasVecDiff(entry.objectRotDeg, def.objectRotDeg) ||
     Math.abs(entry.objectScale - def.objectScale) > 1e-3 ||
@@ -3699,6 +3843,8 @@ export function setUniversalCalibratorActiveItem(itemId: string): void {
   const desc = registerUniversalCalibratableItem(itemId);
   if (universalRuntimeState.activeItemId === desc.id) return;
   universalRuntimeState.activeItemId = desc.id;
+  universalRuntimeState.editingKeyframe = 'base';
+  universalRuntimeState.devActionPhaseOverride = null;
   saveUniversalCalibrationToStorage();
   emitChange();
 }
@@ -3708,6 +3854,8 @@ export function setUniversalCalibratorActiveContext(
 ): void {
   if (universalRuntimeState.activeContextId === contextId) return;
   universalRuntimeState.activeContextId = contextId;
+  universalRuntimeState.editingKeyframe = 'base';
+  universalRuntimeState.devActionPhaseOverride = null;
   saveUniversalCalibrationToStorage();
   emitChange();
 }
@@ -3729,6 +3877,8 @@ export function setUniversalLiveContextPreview(enabled: boolean): void {
   if (!next) {
     universalRuntimeState.simulateActionR2 = false;
     universalRuntimeState.isGizmoDragging = false;
+    universalRuntimeState.editingKeyframe = 'base';
+    universalRuntimeState.devActionPhaseOverride = null;
   }
   emitChange();
 }
@@ -3737,10 +3887,77 @@ export function setUniversalSimulateActionR2(enabled: boolean): void {
   const next = Boolean(enabled);
   if (universalRuntimeState.simulateActionR2 === next) return;
   universalRuntimeState.simulateActionR2 = next;
-  if (next && !universalRuntimeState.liveContextPreview) {
-    universalRuntimeState.liveContextPreview = true;
+  if (next) {
+    universalRuntimeState.editingKeyframe = 'base';
+    universalRuntimeState.devActionPhaseOverride = null;
+    if (!universalRuntimeState.liveContextPreview) {
+      universalRuntimeState.liveContextPreview = true;
+    }
   }
   emitChange();
+}
+
+export function setUniversalEditingKeyframe(keyframe: UniversalEditingKeyframe): void {
+  const next: UniversalEditingKeyframe = keyframe === 'end' ? 'end' : 'base';
+  if (next === 'end') {
+    const rawEntry = getRawUniversalEntry(
+      universalRuntimeState.activeItemId,
+      universalRuntimeState.activeContextId
+    );
+    if (!rawEntry.actionEndPose) {
+      rawEntry.actionEndPose = cloneActionKeyframeFromEntry(rawEntry);
+      saveUniversalCalibrationToStorage();
+    }
+    universalRuntimeState.editingKeyframe = 'end';
+    universalRuntimeState.devActionPhaseOverride = 1.0;
+    universalRuntimeState.simulateActionR2 = false;
+    universalRuntimeState.liveContextPreview = true;
+  } else {
+    universalRuntimeState.editingKeyframe = 'base';
+    if (universalRuntimeState.devActionPhaseOverride === 1.0) {
+      universalRuntimeState.devActionPhaseOverride = null;
+    }
+  }
+  emitUniversalBodyChange(false);
+}
+
+export function setUniversalDevActionPhaseOverride(phase: number | null): void {
+  if (phase === null || !Number.isFinite(phase)) {
+    if (universalRuntimeState.devActionPhaseOverride === null) return;
+    universalRuntimeState.devActionPhaseOverride = null;
+    emitUniversalBodyChange(false);
+    return;
+  }
+  const clamped = Math.round(Math.min(1, Math.max(0, phase)) * 1000) / 1000;
+  universalRuntimeState.devActionPhaseOverride = clamped;
+  universalRuntimeState.simulateActionR2 = false;
+  if (!universalRuntimeState.liveContextPreview) {
+    universalRuntimeState.liveContextPreview = true;
+  }
+  emitUniversalBodyChange(false);
+}
+
+export function copyBasePoseToActionEndPose(
+  itemId: string,
+  contextId: UniversalCalibrationContextId
+): void {
+  const rawEntry = getRawUniversalEntry(itemId, contextId);
+  rawEntry.actionEndPose = cloneActionKeyframeFromEntry(rawEntry);
+  emitUniversalBodyChange(true);
+}
+
+export function clearActionEndPose(
+  itemId: string,
+  contextId: UniversalCalibrationContextId
+): void {
+  const rawEntry = getRawUniversalEntry(itemId, contextId);
+  if (!rawEntry.actionEndPose) return;
+  delete rawEntry.actionEndPose;
+  if (universalRuntimeState.editingKeyframe === 'end') {
+    universalRuntimeState.editingKeyframe = 'base';
+    universalRuntimeState.devActionPhaseOverride = null;
+  }
+  emitUniversalBodyChange(true);
 }
 
 export function setUniversalGizmoTarget(
@@ -3819,12 +4036,12 @@ export function setUniversalObjectTransformAxis(
   value: number
 ): void {
   const safeVal = finiteOr(value, 0);
-  const entry = getUniversalItemContextCalibration(itemId, contextId);
+  const { pose } = getEditablePoseTarget(itemId, contextId);
   const clamped =
     field === 'objectPos'
       ? Math.round(Math.min(2.5, Math.max(-2.5, safeVal)) * 10000) / 10000
       : Math.round(Math.min(180, Math.max(-180, safeVal)) * 100) / 100;
-  entry[field][axis] = Object.is(clamped, -0) ? 0 : clamped;
+  pose[field][axis] = Object.is(clamped, -0) ? 0 : clamped;
   saveUniversalCalibrationToStorage();
   emitChange();
 }
@@ -3834,7 +4051,7 @@ export function setUniversalObjectScale(
   contextId: UniversalCalibrationContextId,
   scale: number
 ): void {
-  const entry = getUniversalItemContextCalibration(itemId, contextId);
+  const entry = getRawUniversalEntry(itemId, contextId);
   const safeScale = finiteOr(scale, entry.objectScale || 1.0);
   const clamped = Math.round(Math.min(2.5, Math.max(0.25, safeScale)) * 1000) / 1000;
   entry.objectScale = clamped;
@@ -3850,12 +4067,12 @@ export function setUniversalArmTransformAxis(
   value: number
 ): void {
   const safeVal = finiteOr(value, 0);
-  const entry = getUniversalItemContextCalibration(itemId, contextId);
+  const { pose } = getEditablePoseTarget(itemId, contextId);
   const isPos = field === 'leftArmPos' || field === 'rightArmPos';
   const clamped = isPos
     ? Math.round(Math.min(2.0, Math.max(-2.0, safeVal)) * 10000) / 10000
     : Math.round(Math.min(180, Math.max(-180, safeVal)) * 100) / 100;
-  entry[field][axis] = Object.is(clamped, -0) ? 0 : clamped;
+  pose[field][axis] = Object.is(clamped, -0) ? 0 : clamped;
   saveUniversalCalibrationToStorage();
   emitChange();
 }
@@ -3867,7 +4084,7 @@ export function setUniversalActionDynamicsPatch(
     Pick<UniversalActionDynamicsConfig, 'pattern' | 'amplitude' | 'speed' | 'smoothing'>
   >
 ): void {
-  const entry = getUniversalItemContextCalibration(itemId, contextId);
+  const entry = getRawUniversalEntry(itemId, contextId);
   const dyn = entry.actionDynamics;
   if (patch.pattern) {
     dyn.pattern = patch.pattern;
@@ -3890,7 +4107,7 @@ export function setUniversalIndependentPoseOverride(
   contextId: UniversalCalibrationContextId,
   enabled: boolean
 ): void {
-  const entry = getUniversalItemContextCalibration(itemId, contextId);
+  const entry = getRawUniversalEntry(itemId, contextId);
   entry.independentPoseOverride = Boolean(enabled);
   saveUniversalCalibrationToStorage();
   emitChange();
@@ -3904,7 +4121,7 @@ export function setUniversalActionWorkOffsetAxis(
   value: number
 ): void {
   const safeVal = finiteOr(value, 0);
-  const entry = getUniversalItemContextCalibration(itemId, contextId);
+  const entry = getRawUniversalEntry(itemId, contextId);
   const clamped =
     field === 'workOffsetPos'
       ? Math.round(Math.min(2.0, Math.max(-2.0, safeVal)) * 10000) / 10000
@@ -3934,15 +4151,15 @@ export function setUniversalObjectTransformVec3(
   vec: DevCalibrationVec3,
   persist = true
 ): void {
-  const entry = getUniversalItemContextCalibration(itemId, contextId);
+  const { pose } = getEditablePoseTarget(itemId, contextId);
   if (field === 'objectPos') {
-    entry.objectPos.x = sanitizeRange(vec.x, entry.objectPos.x, -2.5, 2.5, 10000);
-    entry.objectPos.y = sanitizeRange(vec.y, entry.objectPos.y, -2.5, 2.5, 10000);
-    entry.objectPos.z = sanitizeRange(vec.z, entry.objectPos.z, -2.5, 2.5, 10000);
+    pose.objectPos.x = sanitizeRange(vec.x, pose.objectPos.x, -2.5, 2.5, 10000);
+    pose.objectPos.y = sanitizeRange(vec.y, pose.objectPos.y, -2.5, 2.5, 10000);
+    pose.objectPos.z = sanitizeRange(vec.z, pose.objectPos.z, -2.5, 2.5, 10000);
   } else {
-    entry.objectRotDeg.x = sanitizeRange(vec.x, entry.objectRotDeg.x, -180, 180, 100);
-    entry.objectRotDeg.y = sanitizeRange(vec.y, entry.objectRotDeg.y, -180, 180, 100);
-    entry.objectRotDeg.z = sanitizeRange(vec.z, entry.objectRotDeg.z, -180, 180, 100);
+    pose.objectRotDeg.x = sanitizeRange(vec.x, pose.objectRotDeg.x, -180, 180, 100);
+    pose.objectRotDeg.y = sanitizeRange(vec.y, pose.objectRotDeg.y, -180, 180, 100);
+    pose.objectRotDeg.z = sanitizeRange(vec.z, pose.objectRotDeg.z, -180, 180, 100);
   }
   emitUniversalBodyChange(persist);
 }
@@ -3954,16 +4171,16 @@ export function setUniversalArmTransformVec3(
   vec: DevCalibrationVec3,
   persist = true
 ): void {
-  const entry = getUniversalItemContextCalibration(itemId, contextId);
+  const { pose } = getEditablePoseTarget(itemId, contextId);
   const isPos = field === 'leftArmPos' || field === 'rightArmPos';
   if (isPos) {
-    entry[field].x = sanitizeRange(vec.x, entry[field].x, -2.0, 2.0, 10000);
-    entry[field].y = sanitizeRange(vec.y, entry[field].y, -2.0, 2.0, 10000);
-    entry[field].z = sanitizeRange(vec.z, entry[field].z, -2.0, 2.0, 10000);
+    pose[field].x = sanitizeRange(vec.x, pose[field].x, -2.0, 2.0, 10000);
+    pose[field].y = sanitizeRange(vec.y, pose[field].y, -2.0, 2.0, 10000);
+    pose[field].z = sanitizeRange(vec.z, pose[field].z, -2.0, 2.0, 10000);
   } else {
-    entry[field].x = sanitizeRange(vec.x, entry[field].x, -180, 180, 100);
-    entry[field].y = sanitizeRange(vec.y, entry[field].y, -180, 180, 100);
-    entry[field].z = sanitizeRange(vec.z, entry[field].z, -180, 180, 100);
+    pose[field].x = sanitizeRange(vec.x, pose[field].x, -180, 180, 100);
+    pose[field].y = sanitizeRange(vec.y, pose[field].y, -180, 180, 100);
+    pose[field].z = sanitizeRange(vec.z, pose[field].z, -180, 180, 100);
   }
   emitUniversalBodyChange(persist);
 }
@@ -3974,8 +4191,8 @@ export function setUniversalHeadNeckPatch(
   patch: Partial<UniversalHeadNeckPose>,
   persist = true
 ): void {
-  const entry = getUniversalItemContextCalibration(itemId, contextId);
-  const hn = entry.bodyPose.headNeck;
+  const { pose } = getEditablePoseTarget(itemId, contextId);
+  const hn = pose.bodyPose.headNeck;
   if (typeof patch.pitch === 'number') hn.pitch = sanitizeRange(patch.pitch, hn.pitch, -60, 60);
   if (typeof patch.yaw === 'number') hn.yaw = sanitizeRange(patch.yaw, hn.yaw, -75, 75);
   if (typeof patch.roll === 'number') hn.roll = sanitizeRange(patch.roll, hn.roll, -45, 45);
@@ -3988,8 +4205,8 @@ export function setUniversalTorsoPelvisPatch(
   patch: Partial<UniversalTorsoPelvisPose>,
   persist = true
 ): void {
-  const entry = getUniversalItemContextCalibration(itemId, contextId);
-  const tp = entry.bodyPose.torsoPelvis;
+  const { pose } = getEditablePoseTarget(itemId, contextId);
+  const tp = pose.bodyPose.torsoPelvis;
   if (typeof patch.torsoPitch === 'number') tp.torsoPitch = sanitizeRange(patch.torsoPitch, tp.torsoPitch, -35, 65);
   if (typeof patch.torsoYaw === 'number') tp.torsoYaw = sanitizeRange(patch.torsoYaw, tp.torsoYaw, -60, 60);
   if (typeof patch.torsoRoll === 'number') tp.torsoRoll = sanitizeRange(patch.torsoRoll, tp.torsoRoll, -40, 40);
@@ -4008,8 +4225,8 @@ export function setUniversalArmJointsPatch(
   },
   persist = true
 ): void {
-  const entry = getUniversalItemContextCalibration(itemId, contextId);
-  const joints = side === 'left' ? entry.bodyPose.leftArmJoints : entry.bodyPose.rightArmJoints;
+  const { pose } = getEditablePoseTarget(itemId, contextId);
+  const joints = side === 'left' ? pose.bodyPose.leftArmJoints : pose.bodyPose.rightArmJoints;
   if (patch.shoulder) {
     if (typeof patch.shoulder.x === 'number') joints.shoulder.x = sanitizeRange(patch.shoulder.x, joints.shoulder.x, -180, 180);
     if (typeof patch.shoulder.y === 'number') joints.shoulder.y = sanitizeRange(patch.shoulder.y, joints.shoulder.y, -180, 180);
@@ -4034,8 +4251,8 @@ export function setUniversalFingersPatch(
   syncAllFromGrip = false,
   persist = true
 ): void {
-  const entry = getUniversalItemContextCalibration(itemId, contextId);
-  const f = side === 'left' ? entry.bodyPose.leftFingers : entry.bodyPose.rightFingers;
+  const { pose } = getEditablePoseTarget(itemId, contextId);
+  const f = side === 'left' ? pose.bodyPose.leftFingers : pose.bodyPose.rightFingers;
   if (syncAllFromGrip && typeof patch.gripClosePct === 'number') {
     const g = sanitizeRange(patch.gripClosePct, f.gripClosePct, 0, 100, 10);
     f.gripClosePct = g;
@@ -4071,8 +4288,8 @@ export function setUniversalLegFootPatch(
   patch: Partial<UniversalLegFootPose>,
   persist = true
 ): void {
-  const entry = getUniversalItemContextCalibration(itemId, contextId);
-  const leg = side === 'left' ? entry.bodyPose.leftLeg : entry.bodyPose.rightLeg;
+  const { pose } = getEditablePoseTarget(itemId, contextId);
+  const leg = side === 'left' ? pose.bodyPose.leftLeg : pose.bodyPose.rightLeg;
   if (typeof patch.hipPitch === 'number') leg.hipPitch = sanitizeRange(patch.hipPitch, leg.hipPitch, -110, 70);
   if (typeof patch.hipRoll === 'number') leg.hipRoll = sanitizeRange(patch.hipRoll, leg.hipRoll, -45, 45);
   if (typeof patch.hipYaw === 'number') leg.hipYaw = sanitizeRange(patch.hipYaw, leg.hipYaw, -45, 45);
@@ -4088,8 +4305,8 @@ export function applyUniversalPosturePreset(
 ): void {
   const preset = UNIVERSAL_POSTURE_PRESETS.find((p) => p.id === presetId);
   if (!preset) return;
-  const entry = getUniversalItemContextCalibration(itemId, contextId);
-  entry.bodyPose = cloneFullBodyPose(preset.bodyPose);
+  const { pose } = getEditablePoseTarget(itemId, contextId);
+  pose.bodyPose = cloneFullBodyPose(preset.bodyPose);
   saveUniversalCalibrationToStorage();
   emitChange();
 }

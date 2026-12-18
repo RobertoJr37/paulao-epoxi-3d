@@ -7514,13 +7514,15 @@ export function buildPaulao() {
               rightCtx = shouldApplyPrimerRollerTwoHandsPose(univState.liveContextPreview) ? '3p_two_hands' : '3p_right_hand';
             }
             const rightEntry = getUniversalItemContextCalibration(equippedTool3DId, rightCtx);
-            const simDelta = univState.simulateActionR2
-              ? computeUniversalActionMotionDelta(rightEntry.actionDynamics, univSimTime * 2.5, univSimTime)
-              : {
-                  posDelta: { x: 0, y: 0, z: 0 },
-                  rotDegDelta: { x: 0, y: 0, z: 0 },
-                  rollerSpinDeltaRad: 0,
-                };
+            const simDelta =
+              univState.simulateActionR2 &&
+              !(rightEntry.independentPoseOverride && rightEntry.actionEndPose)
+                ? computeUniversalActionMotionDelta(rightEntry.actionDynamics, univSimTime * 2.5, univSimTime)
+                : {
+                    posDelta: { x: 0, y: 0, z: 0 },
+                    rotDegDelta: { x: 0, y: 0, z: 0 },
+                    rollerSpinDeltaRad: 0,
+                  };
 
             const forcePrimerRollerTwoHandsTransform =
               equippedTool3DId === 'rolo_primer' &&
