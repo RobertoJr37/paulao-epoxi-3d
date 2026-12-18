@@ -3263,7 +3263,7 @@ export function createCategoryDefaultContextEntry(
         rightArmRotDeg: { x: 3.5, y: 118, z: -28.5 },
         bodyPose: {
           headNeck: { pitch: -3, yaw: 0, roll: -4 },
-          torsoPelvis: { torsoPitch: 24, torsoYaw: 70, torsoRoll: 23, pelvisDropY: 0.21 },
+          torsoPelvis: { torsoPitch: 30, torsoYaw: 64, torsoRoll: 21, pelvisDropY: 0.23 },
           leftArmJoints: {
             shoulder: { x: -69.5, y: -159.5, z: -180 },
             elbowFlex: 47,
@@ -3506,7 +3506,7 @@ function loadUniversalCalibrationFromStorage(): void {
     const needsBucket2TwoHandsMigration = parsed.bucket2TwoHandsPivotV1 !== true;
     const needsBucket2RightHandMigration = parsed.bucket2RightHandPivotV1 !== true;
     const needsRoloPrimerTwoHandsMigration = parsed.roloPrimerTwoHandsPivotV1 !== true;
-    const needsRoloPrimerIndependentPoseMigration = parsed.roloPrimerIndependentPoseV11 !== true;
+    const needsRoloPrimerIndependentPoseMigration = parsed.roloPrimerIndependentPoseV12 !== true;
     let migratedHeatGun3p = false;
     let migratedBucket2TwoHands = false;
     let migratedBucket2RightHand = false;
@@ -3547,6 +3547,7 @@ function loadUniversalCalibrationFromStorage(): void {
           itemId === 'roloPrimerIndependentPoseV9' ||
           itemId === 'roloPrimerIndependentPoseV10' ||
           itemId === 'roloPrimerIndependentPoseV11' ||
+          itemId === 'roloPrimerIndependentPoseV12' ||
           !ctxMapRaw ||
           typeof ctxMapRaw !== 'object'
         ) {
@@ -3647,7 +3648,7 @@ function saveUniversalCalibrationToStorage(): void {
       bucket2TwoHandsPivotV1: true,
       bucket2RightHandPivotV1: true,
       roloPrimerTwoHandsPivotV1: true,
-      roloPrimerIndependentPoseV11: true,
+      roloPrimerIndependentPoseV12: true,
       activeItemId: universalRuntimeState.activeItemId,
       activeContextId: universalRuntimeState.activeContextId,
       catalog: catalogObj,

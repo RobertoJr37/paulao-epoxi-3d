@@ -13224,7 +13224,7 @@ void main() {`
     }
 
     const amp = THREE.MathUtils.clamp(safeFinite(entry.actionDynamics?.amplitude, 1), 0.25, 2.0);
-    const pullDist = 0.34 * amp;
+    const pullDist = 0.21 * amp;
     let s = safePhase * pullDist;
 
     // Clamp s ao longo da linha horizontal p_hat dentro do alcance natural de ambos os bracos (Delta Y === 0)
@@ -13391,6 +13391,135 @@ void main() {`
         leftHandBone.quaternion.copy(indepIkParentQuatInv).multiply(indepIkTargetLQuatWorld);
         leftHandBone.updateMatrixWorld(true);
       }
+    }
+  };
+
+  let indepRoloSurgeBlend = 0;
+  let indepLastActiveLongitudinalM = 0;
+  let indepSurgeFwdX = 0;
+  let indepSurgeFwdZ = 1;
+  let indepPrevCyclePhase = 0;
+  let indepPullDirBlend01 = 1;
+
+  const evalIndepStepRaisedCosine = (x: number, start: number, end: number): number => {
+    if (x <= start || x >= end) return 0;
+    const u = (x - start) / (end - start);
+    return 0.5 - 0.5 * Math.cos(u * Math.PI * 2);
+  };
+
+  const applyIndependentTwoHandBodySurgeAndFootsteps = (
+    activeItemId: string | null,
+    isActionActiveNow: boolean,
+    isLivePreviewNow: boolean,
+    phase01: number,
+    dtSec: number
+  ): void => {
+    const safeDt = THREE.MathUtils.clamp(safeFinite(dtSec, 0.016), 0.001, 0.05);
+    const safePhase = THREE.MathUtils.clamp(safeFinite(phase01, 0), 0, 1);
+    const univSt = getUniversalCalibratorState();
+
+    const isRoloTwoHandContext = activeItemId === 'rolo_primer';
+    const isContinuousCycle =
+      isRoloTwoHandContext &&
+      (isLivePreviewNow ? Boolean(univSt.simulateActionR2) : isActionActiveNow);
+    const isManualPhaseSlider =
+      isRoloTwoHandContext &&
+      isLivePreviewNow &&
+      !univSt.simulateActionR2 &&
+      typeof univSt.devActionPhaseOverride === 'number' &&
+      Number.isFinite(univSt.devActionPhaseOverride) &&
+      univSt.devActionPhaseOverride > 0.001;
+
+    const targetSurgeBlend = isContinuousCycle ? 1 : 0;
+    const surgeRate = targetSurgeBlend > indepRoloSurgeBlend ? 9.0 : 7.5;
+    indepRoloSurgeBlend +=
+      (targetSurgeBlend - indepRoloSurgeBlend) * (1 - Math.exp(-surgeRate * safeDt));
+    if (indepRoloSurgeBlend < 0.001 && targetSurgeBlend === 0) {
+      indepRoloSurgeBlend = 0;
+    }
+
+    if (isContinuousCycle || isManualPhaseSlider) {
+      if (indepPullCache.valid && indepPullCache.itemId === 'rolo_primer') {
+        const bx = indepPullCache.pullDirRef.x;
+        const bz = indepPullCache.pullDirRef.z;
+        const bLen = Math.hypot(bx, bz);
+        if (bLen > 1e-5) {
+          indepSurgeFwdX = -bx / bLen;
+          indepSurgeFwdZ = -bz / bLen;
+        }
+      } else {
+        indepSurgeFwdX = 0;
+        indepSurgeFwdZ = 1;
+      }
+      // Fase 0% -> +0.09 m (estica e aterrissa o rolo a frente); Fase 100% -> -0.13 m (recuo do corpo na puxada)
+      indepLastActiveLongitudinalM = THREE.MathUtils.lerp(0.09, -0.13, safePhase);
+    }
+
+    const effectiveSurgeWeight = isManualPhaseSlider
+      ? THREE.MathUtils.smoothstep(safePhase, 0, 0.08)
+      : indepRoloSurgeBlend;
+    const appliedLongitudinalM = indepLastActiveLongitudinalM * effectiveSurgeWeight;
+    if (Math.abs(appliedLongitudinalM) > 1e-5) {
+      modelPivot.position.x += indepSurgeFwdX * appliedLongitudinalM;
+      modelPivot.position.z += indepSurgeFwdZ * appliedLongitudinalM;
+    }
+
+    // Micro-passinhos automaticos de apoio em leftLeg e rightLeg durante o R2 (apenas quando parado no WASD)
+    const legIdleWeight = THREE.MathUtils.clamp(safeFinite(universalLegsPoseBlend, 1), 0, 1);
+    const stepWeight = indepRoloSurgeBlend * legIdleWeight;
+    if (isContinuousCycle) {
+      const phaseDelta = safePhase - indepPrevCyclePhase;
+      indepPrevCyclePhase = safePhase;
+      if (Math.abs(phaseDelta) > 0.0002) {
+        const targetPull01 = phaseDelta > 0 ? 1 : 0;
+        indepPullDirBlend01 +=
+          (targetPull01 - indepPullDirBlend01) * (1 - Math.exp(-16.0 * safeDt));
+      }
+    } else {
+      indepPrevCyclePhase = safePhase;
+    }
+
+    if (stepWeight > 0.002 && glbProceduralRig) {
+      const pullLeftPulse = evalIndepStepRaisedCosine(safePhase, 0.04, 0.62);
+      const pullRightPulse = evalIndepStepRaisedCosine(safePhase, 0.38, 0.96);
+      const invPhase = 1 - safePhase;
+      const pushRightPulse = evalIndepStepRaisedCosine(invPhase, 0.04, 0.62);
+      const pushLeftPulse = evalIndepStepRaisedCosine(invPhase, 0.38, 0.96);
+
+      const leftStep01 = THREE.MathUtils.lerp(pushLeftPulse, pullLeftPulse, indepPullDirBlend01);
+      const rightStep01 = THREE.MathUtils.lerp(pushRightPulse, pullRightPulse, indepPullDirBlend01);
+
+      const lLift = leftStep01 * stepWeight;
+      const rLift = rightStep01 * stepWeight;
+      const strideSwingRad = (0.5 - safePhase) * 0.075 * stepWeight;
+
+      if (lLift > 1e-4 || Math.abs(strideSwingRad) > 1e-4) {
+        applyAdditiveCharacterDelta(
+          glbProceduralRig.leftUpLeg,
+          -0.135 * lLift - strideSwingRad,
+          0,
+          0
+        );
+        if (lLift > 1e-4) {
+          applyAdditiveCharacterPitch(glbProceduralRig.leftLeg, 0.21 * lLift);
+          applyAdditiveCharacterPitch(glbProceduralRig.leftFoot, -0.08 * lLift);
+        }
+      }
+
+      if (rLift > 1e-4 || Math.abs(strideSwingRad) > 1e-4) {
+        applyAdditiveCharacterDelta(
+          glbProceduralRig.rightUpLeg,
+          -0.135 * rLift + strideSwingRad,
+          0,
+          0
+        );
+        if (rLift > 1e-4) {
+          applyAdditiveCharacterPitch(glbProceduralRig.rightLeg, 0.21 * rLift);
+          applyAdditiveCharacterPitch(glbProceduralRig.rightFoot, -0.08 * rLift);
+        }
+      }
+
+      lastDevAnatomicalCrouchActive = true;
     }
   };
   // #endregion
@@ -30065,6 +30194,13 @@ void main() {`
         runPoseBlend: isFrozenRunPose ? 1 : runBlend,
         kneelPoseBlend: isFrozenKneelPose ? 1 : kneelWorkBlend,
       });
+      applyIndependentTwoHandBodySurgeAndFootsteps(
+        indepTwoHandActiveItem,
+        primerRollerCycleMode !== 'idle',
+        isUniversalLivePreview,
+        indepPose.phase01,
+        dt
+      );
       enforceBootSoleFloorLock(floorY);
 
       let activeLockedPoseState: LockedCalibratedPoseState = 'none';
