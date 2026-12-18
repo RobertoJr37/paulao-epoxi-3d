@@ -5,11 +5,18 @@ import {
   type UniversalContextCalibrationEntry,
 } from './devCalibration';
 
-const TORSO_PULL_RETURN_DEG = 8;
-const WRIST_PULL_BACK_METERS = 0.31;
-const WRIST_PULL_UP_METERS = 0.015;
+const TORSO_PUSH_LEAN_DEG = 5.0;
+const TORSO_PULL_RETURN_DEG = 7.0;
+const TORSO_PUSH_YAW_DEG = 7.0;
+const TORSO_PULL_YAW_DEG = 10.0;
+const WRIST_PUSH_FWD_METERS = 0.16;
+const WRIST_PUSH_UP_METERS = -0.015;
+const WRIST_PULL_BACK_METERS = 0.42;
+const WRIST_PULL_OUT_RIGHT_METERS = 0.16;
+const WRIST_PULL_UP_METERS = 0.01;
 const WRIST_PITCH_EXTRA_DOWN_DEG = 4.0;
-const MIN_SAFE_HAND_LOCAL_Z = 0.165;
+const WRIST_PITCH_PUSH_ADJ_DEG = -1.0;
+const POLE_PULL_YAW_CENTER_DEG = 5.5;
 const MAX_DRUM_FLOOR_TRIM_RAD = 0.16;
 const DRUM_RADIUS_METERS = 0.048;
 
@@ -22,14 +29,14 @@ const _baseQuatFallback = new THREE.Quaternion();
 
 const _pivotWorldQ = new THREE.Quaternion();
 const _charLeftWorld = new THREE.Vector3();
+const _charUpWorld = new THREE.Vector3();
 const _pitchCompWorldQ = new THREE.Quaternion();
+const _yawCompWorldQ = new THREE.Quaternion();
 const _preRightHandPos = new THREE.Vector3();
 const _preRightHandQuat = new THREE.Quaternion();
 const _preLeftHandPos = new THREE.Vector3();
 const _preLeftHandQuat = new THREE.Quaternion();
-const _rightPreLocal = new THREE.Vector3();
-const _leftPreLocal = new THREE.Vector3();
-const _pullDeltaWorld = new THREE.Vector3();
+const _strokeDeltaWorld = new THREE.Vector3();
 const _gripOffsetWorld = new THREE.Vector3();
 const _rightTargetWorld = new THREE.Vector3();
 const _achievedRightHandPos = new THREE.Vector3();
@@ -74,10 +81,12 @@ const _indepResult: {
 let _lastActionReach01 = 1;
 let _activeEntryRef: UniversalContextCalibrationEntry | null = null;
 let _baseTorsoPitch = 0;
+let _baseTorsoYaw = 0;
 
 function restoreActiveEntryBasePose(): void {
   if (!_activeEntryRef) return;
   _activeEntryRef.bodyPose.torsoPelvis.torsoPitch = _baseTorsoPitch;
+  _activeEntryRef.bodyPose.torsoPelvis.torsoYaw = _baseTorsoYaw;
   _activeEntryRef = null;
 }
 
@@ -135,7 +144,7 @@ function solveArmPullTwoBoneIKZeroGc(
 
   const sideSign = side === 'Left' ? 1 : -1;
   _ikPullGoalPole
-    .set(0.48 * sideSign, -0.52, -0.70)
+    .set(0.58 * sideSign, -0.42, -0.70)
     .normalize()
     .applyQuaternion(_pivotWorldQ);
 
@@ -149,7 +158,7 @@ function solveArmPullTwoBoneIKZeroGc(
       .addScaledVector(_ikCurChord, -_ikCurUpper.dot(_ikCurChord));
     if (_ikCurPole.lengthSq() > 1e-5) {
       _ikCurPole.normalize();
-      _ikPole.copy(_ikCurPole).lerp(_ikPullGoalPole, 0.55 * pull01);
+      _ikPole.copy(_ikCurPole).lerp(_ikPullGoalPole, 0.35 + 0.35 * pull01);
       if (_ikPole.lengthSq() > 1e-5) {
         _ikPole.normalize();
       } else {
@@ -239,12 +248,16 @@ export function resolveIndependentPoseContext(
   const entry = getUniversalItemContextCalibration(itemId, ctx);
   if (entry?.independentPoseOverride === true) {
     if (!isLivePreview && isActionActive && ctx === '3p_two_hands') {
-      const pull01 = 1 - THREE.MathUtils.clamp(_lastActionReach01, 0, 1);
-      if (pull01 > 1e-4) {
-        _activeEntryRef = entry;
-        _baseTorsoPitch = safeFinite(entry.bodyPose.torsoPelvis.torsoPitch, 0);
-        entry.bodyPose.torsoPelvis.torsoPitch = _baseTorsoPitch - TORSO_PULL_RETURN_DEG * pull01;
-      }
+      const reach01 = THREE.MathUtils.clamp(_lastActionReach01, 0, 1);
+      const pull01 = 1 - reach01;
+      const push01 = reach01;
+      _activeEntryRef = entry;
+      _baseTorsoPitch = safeFinite(entry.bodyPose.torsoPelvis.torsoPitch, 0);
+      _baseTorsoYaw = safeFinite(entry.bodyPose.torsoPelvis.torsoYaw, 0);
+      entry.bodyPose.torsoPelvis.torsoPitch =
+        _baseTorsoPitch + TORSO_PUSH_LEAN_DEG * push01 - TORSO_PULL_RETURN_DEG * pull01;
+      entry.bodyPose.torsoPelvis.torsoYaw =
+        _baseTorsoYaw + TORSO_PUSH_YAW_DEG * push01 - TORSO_PULL_YAW_DEG * pull01;
     }
     _indepResult.active = true;
     _indepResult.contextId = ctx;
@@ -286,7 +299,7 @@ export function applyIndependentTwoHandPullIK(
     1
   );
   const pull01 = 1 - reach01;
-  if (pull01 <= 1e-4) return;
+  const push01 = reach01;
 
   characterPivot.updateMatrixWorld(true);
   characterPivot.getWorldQuaternion(_pivotWorldQ);
@@ -296,34 +309,38 @@ export function applyIndependentTwoHandPullIK(
   } else {
     _charLeftWorld.set(1, 0, 0);
   }
+  _charUpWorld.set(0, 1, 0).applyQuaternion(_pivotWorldQ);
+  if (_charUpWorld.lengthSq() > 1e-6) {
+    _charUpWorld.normalize();
+  } else {
+    _charUpWorld.set(0, 1, 0);
+  }
 
   rightHandBone.getWorldPosition(_preRightHandPos);
   rightHandBone.getWorldQuaternion(_preRightHandQuat);
   leftHandBone.getWorldPosition(_preLeftHandPos);
   leftHandBone.getWorldQuaternion(_preLeftHandQuat);
 
-  _rightPreLocal.copy(_preRightHandPos);
-  characterPivot.worldToLocal(_rightPreLocal);
-  _leftPreLocal.copy(_preLeftHandPos);
-  characterPivot.worldToLocal(_leftPreLocal);
-
   const amp = THREE.MathUtils.clamp(
     safeFinite(entry.actionDynamics?.amplitude, 1) || 1,
     0.5,
     1.35
   );
-  const minPreZ = Math.min(_rightPreLocal.z, _leftPreLocal.z);
-  const maxSafeBackMeters = Math.max(0.14, minPreZ - MIN_SAFE_HAND_LOCAL_Z);
-  const pullBackMeters = Math.min(WRIST_PULL_BACK_METERS * amp, maxSafeBackMeters) * pull01;
-  const pullUpMeters = WRIST_PULL_UP_METERS * amp * pull01;
+  const strokeX = -WRIST_PULL_OUT_RIGHT_METERS * amp * pull01;
+  const strokeY = (WRIST_PUSH_UP_METERS * push01 + WRIST_PULL_UP_METERS * pull01) * amp;
+  const strokeZ = (WRIST_PUSH_FWD_METERS * push01 - WRIST_PULL_BACK_METERS * pull01) * amp;
 
-  _pullDeltaWorld.set(0, pullUpMeters, -pullBackMeters).applyQuaternion(_pivotWorldQ);
-  _rightTargetWorld.copy(_preRightHandPos).add(_pullDeltaWorld);
+  _strokeDeltaWorld.set(strokeX, strokeY, strokeZ).applyQuaternion(_pivotWorldQ);
+  _rightTargetWorld.copy(_preRightHandPos).add(_strokeDeltaWorld);
 
-  const wristCompRad = THREE.MathUtils.degToRad(
-    (TORSO_PULL_RETURN_DEG + WRIST_PITCH_EXTRA_DOWN_DEG) * pull01
+  const wristPitchCompRad = THREE.MathUtils.degToRad(
+    (TORSO_PULL_RETURN_DEG + WRIST_PITCH_EXTRA_DOWN_DEG) * pull01 -
+      (TORSO_PUSH_LEAN_DEG + WRIST_PITCH_PUSH_ADJ_DEG) * push01
   );
-  _pitchCompWorldQ.setFromAxisAngle(_charLeftWorld, wristCompRad);
+  const wristYawCompRad = THREE.MathUtils.degToRad(POLE_PULL_YAW_CENTER_DEG * pull01);
+  _pitchCompWorldQ.setFromAxisAngle(_charLeftWorld, wristPitchCompRad);
+  _yawCompWorldQ.setFromAxisAngle(_charUpWorld, wristYawCompRad);
+  _pitchCompWorldQ.premultiply(_yawCompWorldQ);
 
   _desiredRightHandWorldQ.multiplyQuaternions(_pitchCompWorldQ, _preRightHandQuat);
   _desiredLeftHandWorldQ.multiplyQuaternions(_pitchCompWorldQ, _preLeftHandQuat);

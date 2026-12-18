@@ -20642,7 +20642,17 @@ void main() {`
         paulaoGroup.userData.isMeasuringLevel = false;
       }
     }
-    const effectiveActionLocked = isActionLocked && !isVacuumFreeWalk3P;
+    const isPrimerRollerTwoHandsActionEarly =
+      !isMenuShowcaseMode &&
+      !isUniversalLivePreviewTop &&
+      !isFirstPersonHidden &&
+      (equippedTool3DId === 'rolo_primer' ||
+        paulaoGroup.userData.equippedItemId === 'rolo_primer' ||
+        (currentTool as string) === 'rolo_primer') &&
+      leftEquippedTool3DId !== 'primer_gallon' &&
+      (paulaoGroup.userData.isRollerRollingActive === true || primerRollerCycleMode !== 'idle');
+    const effectiveActionLocked =
+      isActionLocked && !isVacuumFreeWalk3P && !isPrimerRollerTwoHandsActionEarly;
 
     // Colisão estritamente baseada apenas nas caixas individuais dos equipamentos ativos (sem caixa monolítica invisível)
     const wsColliders: THREE.Box3[] = sharedWsItemBoxes ?? [];
@@ -20749,7 +20759,11 @@ void main() {`
     const isPrecisionStepFpMode =
       Boolean(paulaoGroup.userData.isPrecisionStepFpMode) && !isMenuShowcaseMode;
     const strafeOrPrecisionSpeedFactor =
-      isStrafeBackpedalMode || isPrecisionStepFpMode ? 0.68 : 1.0;
+      isPrimerRollerTwoHandsActionEarly
+        ? 0.55
+        : isStrafeBackpedalMode || isPrecisionStepFpMode
+          ? 0.68
+          : 1.0;
 
     const weightSpeedMultiplier = isVacuumFreeWalk3P
       ? 1.0
@@ -20771,6 +20785,7 @@ void main() {`
       !isTwoHandPushPullNow &&
       !isStrafeBackpedalMode &&
       !isPrecisionStepFpMode &&
+      !isPrimerRollerTwoHandsActionEarly &&
       !isMeasuringLevelActive &&
       !effectiveActionLocked &&
       hasKeyboardInput &&
@@ -21711,6 +21726,9 @@ void main() {`
       } else if (lockedStrafeYawVal !== null) {
         // R1 / R / Alt travam EXATAMENTE a rotação Y atual do corpo capturada no momento do toque (sem virar de costas para a câmera)
         targetAngle = lockedStrafeYawVal;
+      } else if (isPrimerRollerTwoHandsActionEarly) {
+        // Trava o facing atual para frente durante R2 do rolo_primer (nao gira o corpo ao apertar S/re/lado)
+        targetAngle = paulaoRoot.rotation.y;
       } else if (isStrafeBackpedalMode && (Math.abs(tempCamForward.x) > 1e-4 || Math.abs(tempCamForward.z) > 1e-4)) {
         // Auto-strafe durante uso ativo de ferramenta no piso
         targetAngle = Math.atan2(tempCamForward.x, tempCamForward.z);
@@ -22595,11 +22613,13 @@ void main() {`
         allowUprightGaitAdvance ? bodyPlanarSpeed : 0,
         1 - Math.exp(-14 * Math.max(dt, 0.001))
       );
+      const isPrimerIndepTwoHandsWalk =
+        indepPose.active && indepPose.contextId === '3p_two_hands' && !isUniversalLivePreview;
       const gaitTargets = computeTargetLocomotionWeights(
         bodyForwardDotSpeed,
         bodyRightDotSpeed,
         allowUprightGaitAdvance,
-        isStrafeBackpedalMode
+        isStrafeBackpedalMode || isPrimerIndepTwoHandsWalk
       );
       locomotionForwardWeight = THREE.MathUtils.lerp(
         locomotionForwardWeight,
@@ -24581,32 +24601,39 @@ void main() {`
           liquidPrimerPourBlend > 0.05
             ? Math.sin(glbAnimTime * 3.4) * 0.14 * liquidPrimerPourBlend
             : 0;
-        const spineLeanPitch =
-          0.04 * glbWalkBlend +
-          (totalRunForwardLean + totalFloorPourLean + pushPullSpineLean + longHandleProcSpineTotal + heatGunSpineLean) * spineShare +
-          liquidPrimerPourSpineLean * 0.58 +
-          effortCounterLean * (rig.spine1 ? 0.60 : 1.0) +
-          0.16 * crouchEase +
-          0.46 * spineSquatDepth;
-        const spine1LeanPitch = rig.spine1
-          ? (totalRunForwardLean + totalFloorPourLean + pushPullSpineLean + longHandleProcSpineTotal + heatGunSpineLean) * spine1Share +
-            liquidPrimerPourSpineLean * 0.42 +
-            effortCounterLean * 0.40 +
-            0.10 * crouchEase +
-            0.36 * spineSquatDepth
-          : 0;
-        const spine2LeanPitch = rig.spine2
-          ? (totalRunForwardLean + totalFloorPourLean + pushPullSpineLean + longHandleProcSpineTotal + heatGunSpineLean) * spine2Share +
-            0.06 * crouchEase +
-            0.24 * spineSquatDepth
-          : 0;
+        const isPrimerIndepTwoHandsPose =
+          indepPose.active && indepPose.contextId === '3p_two_hands' && !isUniversalLivePreview;
+        const spineLeanPitch = isPrimerIndepTwoHandsPose
+          ? 0
+          : 0.04 * glbWalkBlend +
+            (totalRunForwardLean + totalFloorPourLean + pushPullSpineLean + longHandleProcSpineTotal + heatGunSpineLean) * spineShare +
+            liquidPrimerPourSpineLean * 0.58 +
+            effortCounterLean * (rig.spine1 ? 0.60 : 1.0) +
+            0.16 * crouchEase +
+            0.46 * spineSquatDepth;
+        const spine1LeanPitch = isPrimerIndepTwoHandsPose
+          ? 0
+          : rig.spine1
+            ? (totalRunForwardLean + totalFloorPourLean + pushPullSpineLean + longHandleProcSpineTotal + heatGunSpineLean) * spine1Share +
+              liquidPrimerPourSpineLean * 0.42 +
+              effortCounterLean * 0.40 +
+              0.10 * crouchEase +
+              0.36 * spineSquatDepth
+            : 0;
+        const spine2LeanPitch = isPrimerIndepTwoHandsPose
+          ? 0
+          : rig.spine2
+            ? (totalRunForwardLean + totalFloorPourLean + pushPullSpineLean + longHandleProcSpineTotal + heatGunSpineLean) * spine2Share +
+              0.06 * crouchEase +
+              0.24 * spineSquatDepth
+            : 0;
 
         // Torção do torso comedida para andar firme, reto e natural de costas (quadrado para a borda ao empurrar/puxar) + Giro lateral nos rodos/rolo
         const procUsesTwoHandRailSolver =
           isHoldingLongHandle3D &&
           getLivePoleGripConfig(equippedTool3DId).snapBothHandsToPole;
         const longHandleBodyYawRad =
-          isHoldingLongHandle3D && !procUsesTwoHandRailSolver
+          !isPrimerIndepTwoHandsPose && isHoldingLongHandle3D && !procUsesTwoHandRailSolver
             ? safeFinite(
                 getLiveToolFineTuneState().longHandleBodyYawDeg,
                 LONG_HANDLE_FACTORY_DEFAULT_BODY_YAW_DEG
@@ -24614,18 +24641,20 @@ void main() {`
               DEV_CALIB_DEG_TO_RAD *
               longHandleTwoHandBlend
             : 0;
-        const totalTorsoTwistYaw =
-          stride *
-            THREE.MathUtils.lerp(0.020, 0.095, runBlend) *
-            (1 - 0.45 * heavyEffortBlend) *
-            (1 - 0.85 * pushPullSmooth) *
-            (1 - 0.55 * longHandleTwoHandBlend) *
-            glbWalkBlend +
-          longHandleBodyYawRad;
-        const torsoDynamicRoll =
-          -stride * 0.009 * sprintWeight -
-          stride * 0.010 * heavyEffortBlend * glbWalkBlend +
-          0.045 * jerrycanWeightBlend;
+        const totalTorsoTwistYaw = isPrimerIndepTwoHandsPose
+          ? 0
+          : stride *
+              THREE.MathUtils.lerp(0.020, 0.095, runBlend) *
+              (1 - 0.45 * heavyEffortBlend) *
+              (1 - 0.85 * pushPullSmooth) *
+              (1 - 0.55 * longHandleTwoHandBlend) *
+              glbWalkBlend +
+            longHandleBodyYawRad;
+        const torsoDynamicRoll = isPrimerIndepTwoHandsPose
+          ? 0
+          : -stride * 0.009 * sprintWeight -
+            stride * 0.010 * heavyEffortBlend * glbWalkBlend +
+            0.045 * jerrycanWeightBlend;
 
         applyBoneCharacterDelta(
           rig.spine,
@@ -35493,7 +35522,17 @@ void main() {`
         isActionLocked = false;
         paulaoGroup.userData.isActionLocked = false;
       }
-      const effectiveActionLocked = isActionLocked && !isVacuumFreeWalk3P;
+      const isPrimerRollerTwoHandsActionEarly =
+        !isMenuShowcaseMode &&
+        !getUniversalCalibratorState().liveContextPreview &&
+        !isFirstPersonHidden &&
+        (equippedTool3DId === 'rolo_primer' ||
+          paulaoGroup.userData.equippedItemId === 'rolo_primer' ||
+          (currentTool as string) === 'rolo_primer') &&
+        leftEquippedTool3DId !== 'primer_gallon' &&
+        (paulaoGroup.userData.isRollerRollingActive === true || primerRollerCycleMode !== 'idle');
+      const effectiveActionLocked =
+        isActionLocked && !isVacuumFreeWalk3P && !isPrimerRollerTwoHandsActionEarly;
       if (isMeasuringLevelActive || effectiveActionLocked) {
         keyboardDirX = 0;
         keyboardDirZ = 0;
