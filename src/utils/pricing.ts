@@ -527,7 +527,7 @@ export const WEATHER_LIST: WeatherSpec[] = [
   {
     id: 'rainy',
     name: 'Chuvoso',
-    icon: 'Ì†ºÌºßÔ∏è',
+    icon: 'üåßÔ∏è',
     description: 'Ilumina√ß√£o fria azulada com part√≠culas de chuva caindo l√° fora.',
   },
   {
