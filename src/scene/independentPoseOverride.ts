@@ -5,24 +5,25 @@ import {
   type UniversalContextCalibrationEntry,
 } from './devCalibration';
 
-const TORSO_PROFILE_LEFT_YAW_DEG = 16.0;
+const TORSO_PROFILE_LEFT_YAW_DEG = 22.0;
 const TORSO_PUSH_LEAN_DEG = 5.0;
 const TORSO_PULL_RETURN_DEG = 6.0;
 const TORSO_PUSH_YAW_DEG = 2.5;
 const TORSO_PULL_YAW_DEG = 2.5;
 const WRIST_PUSH_FWD_METERS = 0.20;
-const WRIST_PUSH_LEFT_METERS = 0.04;
+const WRIST_PUSH_LEFT_METERS = 0.08;
 const WRIST_PUSH_UP_METERS = -0.02;
 const WRIST_PULL_BACK_METERS = 0.44;
-const WRIST_PULL_LEFT_METERS = 0.11;
-const WRIST_PULL_UP_METERS = 0.02;
-const WRIST_PITCH_EXTRA_DOWN_DEG = 4.0;
+const WRIST_PULL_LEFT_METERS = 0.19;
+const WRIST_PULL_UP_METERS = 0.0;
+const WRIST_PITCH_EXTRA_DOWN_DEG = 1.5;
 const WRIST_PITCH_PUSH_ADJ_DEG = -1.0;
-const POLE_PULL_YAW_LEFT_DEG = -2.0;
+const POLE_BASE_YAW_LEFT_DEG = -4.0;
+const POLE_PULL_YAW_LEFT_DEG = -9.0;
 const POLE_REAR_SLIDE_METERS = 0.40;
-const REAR_GRIP_OFFSET_LOCAL_X = 0.14;
-const REAR_GRIP_OFFSET_LOCAL_Y = 0.09;
-const REAR_GRIP_OFFSET_LOCAL_Z = -0.38;
+const REAR_GRIP_OFFSET_LOCAL_X = 0.17;
+const REAR_GRIP_OFFSET_LOCAL_Y = 0.02;
+const REAR_GRIP_OFFSET_LOCAL_Z = -0.37;
 const PRIMER_CYCLE_SPEED_SCALE = 0.60;
 const PRIMER_CAST_OUT_SEC = 0.35;
 const PRIMER_SWEEP_ANGULAR_SPEED = 5.0;
@@ -194,9 +195,9 @@ function solveArmPullTwoBoneIKZeroGc(
   _ikDirToTarget.copy(_ikToTarget).divideScalar(rawDist);
 
   if (side === 'Left') {
-    _ikPullGoalPole.set(0.52, -0.38, -0.76);
+    _ikPullGoalPole.set(0.58, -0.44, -0.68);
   } else {
-    _ikPullGoalPole.set(-0.36, -0.58, -0.72);
+    _ikPullGoalPole.set(-0.32, -0.58, -0.75);
   }
   _ikPullGoalPole.normalize().applyQuaternion(_pivotWorldQ);
 
@@ -391,7 +392,9 @@ export function applyIndependentTwoHandPullIK(
     (TORSO_PULL_RETURN_DEG + WRIST_PITCH_EXTRA_DOWN_DEG) * pull01 -
       (TORSO_PUSH_LEAN_DEG + WRIST_PITCH_PUSH_ADJ_DEG) * push01
   );
-  const wristYawCompRad = THREE.MathUtils.degToRad(POLE_PULL_YAW_LEFT_DEG * pull01);
+  const wristYawCompRad = THREE.MathUtils.degToRad(
+    POLE_BASE_YAW_LEFT_DEG + POLE_PULL_YAW_LEFT_DEG * pull01
+  );
   _pitchCompWorldQ.setFromAxisAngle(_charLeftWorld, wristPitchCompRad);
   _yawCompWorldQ.setFromAxisAngle(_charUpWorld, wristYawCompRad);
   _pitchCompWorldQ.premultiply(_yawCompWorldQ);
