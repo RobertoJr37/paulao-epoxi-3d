@@ -12771,6 +12771,7 @@ void main() {`
     pullDirRef: new THREE.Vector3(0, 0, -1),
     rightPole0Ref: new THREE.Vector3(-0.35, -0.85, -0.40),
     gLocalTool: new THREE.Vector3(),
+    drumLocalTool: new THREE.Vector3(0, -0.88, 0),
     qL0Tool: new THREE.Quaternion(),
     leftPlaneNormalRef: new THREE.Vector3(1, 0, 0),
     leftPole0Ref: new THREE.Vector3(0, -1, 0),
@@ -12844,6 +12845,18 @@ void main() {`
   const indepIkElbowTarget = new THREE.Vector3();
   const indepIkDelta0 = new THREE.Vector3();
   const indepIkFwdWorld = new THREE.Vector3();
+  const indepDrumScanStack: (THREE.Object3D | null)[] = new Array(48).fill(null);
+  const indepIkDrumCornerWorld = new THREE.Vector3();
+  const indepIkDrumBottomAvg = new THREE.Vector3();
+  const indepIkDrumWorld = new THREE.Vector3();
+  const indepIkActualWristR = new THREE.Vector3();
+  const indepIkDrumVec = new THREE.Vector3();
+  const indepIkTiltAxisWorld = new THREE.Vector3();
+  const indepIkLowerTiltQuat = new THREE.Quaternion();
+  const indepIkTiltedGripWorld = new THREE.Vector3();
+  let roloLowerBlend = 0;
+  let indepRoloPullElapsedSec = 0;
+  let indepRoloGatedPhase01 = 0;
 
   const computeIndependentTwoHandBaseSignature = (
     e: UniversalContextCalibrationEntry
@@ -13107,6 +13120,83 @@ void main() {`
     indepIkToolInvMat.copy(toolMesh.matrixWorld).invert();
     indepPullCache.gLocalTool.copy(indepIkWristL).applyMatrix4(indepIkToolInvMat);
 
+    // Captura Zero-GC do ponto inferior central do tambor do rolo em coordenadas locais de toolMesh
+    let minDrumWorldY = Infinity;
+    let scanTop = 0;
+    indepDrumScanStack[scanTop++] = toolMesh;
+    while (scanTop > 0) {
+      const node = indepDrumScanStack[--scanTop];
+      indepDrumScanStack[scanTop] = null;
+      if (!node) continue;
+      const asMesh = node as THREE.Mesh;
+      if (asMesh.isMesh && asMesh.geometry) {
+        if (!asMesh.geometry.boundingBox) {
+          asMesh.geometry.computeBoundingBox();
+        }
+        const bb = asMesh.geometry.boundingBox;
+        if (bb) {
+          for (let ci = 0; ci < 8; ci++) {
+            const cx = (ci & 1) === 0 ? bb.min.x : bb.max.x;
+            const cy = (ci & 2) === 0 ? bb.min.y : bb.max.y;
+            const cz = (ci & 4) === 0 ? bb.min.z : bb.max.z;
+            indepIkDrumCornerWorld.set(cx, cy, cz).applyMatrix4(asMesh.matrixWorld);
+            if (indepIkDrumCornerWorld.distanceToSquared(indepIkWristR) > 0.16) {
+              if (indepIkDrumCornerWorld.y < minDrumWorldY) {
+                minDrumWorldY = indepIkDrumCornerWorld.y;
+              }
+            }
+          }
+        }
+      }
+      const children = node.children;
+      for (let k = 0; k < children.length && scanTop < indepDrumScanStack.length; k++) {
+        indepDrumScanStack[scanTop++] = children[k];
+      }
+    }
+
+    if (Number.isFinite(minDrumWorldY)) {
+      indepIkDrumBottomAvg.set(0, 0, 0);
+      let drumSampleCount = 0;
+      scanTop = 0;
+      indepDrumScanStack[scanTop++] = toolMesh;
+      while (scanTop > 0) {
+        const node = indepDrumScanStack[--scanTop];
+        indepDrumScanStack[scanTop] = null;
+        if (!node) continue;
+        const asMesh = node as THREE.Mesh;
+        if (asMesh.isMesh && asMesh.geometry && asMesh.geometry.boundingBox) {
+          const bb = asMesh.geometry.boundingBox;
+          for (let ci = 0; ci < 8; ci++) {
+            const cx = (ci & 1) === 0 ? bb.min.x : bb.max.x;
+            const cy = (ci & 2) === 0 ? bb.min.y : bb.max.y;
+            const cz = (ci & 4) === 0 ? bb.min.z : bb.max.z;
+            indepIkDrumCornerWorld.set(cx, cy, cz).applyMatrix4(asMesh.matrixWorld);
+            if (
+              indepIkDrumCornerWorld.distanceToSquared(indepIkWristR) > 0.16 &&
+              indepIkDrumCornerWorld.y <= minDrumWorldY + 0.045
+            ) {
+              indepIkDrumBottomAvg.add(indepIkDrumCornerWorld);
+              drumSampleCount++;
+            }
+          }
+        }
+        const children = node.children;
+        for (let k = 0; k < children.length && scanTop < indepDrumScanStack.length; k++) {
+          indepDrumScanStack[scanTop++] = children[k];
+        }
+      }
+      if (drumSampleCount > 0) {
+        indepPullCache.drumLocalTool
+          .copy(indepIkDrumBottomAvg)
+          .divideScalar(drumSampleCount)
+          .applyMatrix4(indepIkToolInvMat);
+      } else {
+        indepPullCache.drumLocalTool.set(0, -0.88, 0);
+      }
+    } else {
+      indepPullCache.drumLocalTool.set(0, -0.88, 0);
+    }
+
     leftHandBone.getWorldQuaternion(indepIkHandWorldQ);
     indepIkToolQuatInv.copy(indepIkToolQuat).invert();
     indepPullCache.qL0Tool.copy(indepIkToolQuatInv).multiply(indepIkHandWorldQ);
@@ -13176,7 +13266,7 @@ void main() {`
     const baseSig = computeIndependentTwoHandBaseSignature(rawBase);
     const safePhase = THREE.MathUtils.clamp(safeFinite(phase01, 0), 0, 1);
 
-    if (safePhase <= 0.001 && indepRoloSurgeBlend <= 0.001) {
+    if (safePhase <= 0.001 && indepRoloSurgeBlend <= 0.001 && roloLowerBlend <= 0.001) {
       if (
         !indepPullCache.valid ||
         indepPullCache.itemId !== itemId ||
@@ -13211,6 +13301,12 @@ void main() {`
     const l1L = Math.max(0.08, indepIkShoulderL.distanceTo(indepIkElbowL));
     const l2L = Math.max(0.08, indepIkElbowL.distanceTo(indepIkWristL));
 
+    const lowerAlpha =
+      itemId === 'rolo_primer'
+        ? roloLowerBlend * roloLowerBlend * (3 - 2 * roloLowerBlend)
+        : 0;
+    const rightWristDropY = 0.085 * lowerAlpha;
+
     indepIkWristR0World
       .copy(indepPullCache.wR0Ref)
       .applyQuaternion(indepIkPivotQuat)
@@ -13219,6 +13315,8 @@ void main() {`
       .copy(indepPullCache.wL0Ref)
       .applyQuaternion(indepIkPivotQuat)
       .add(indepIkRefOrigin);
+    indepIkTiltedGripWorld.subVectors(indepIkGripL0World, indepIkWristR0World);
+    indepIkWristR0World.y -= rightWristDropY;
     indepIkTargetRQuatWorld.copy(indepIkPivotQuat).multiply(indepPullCache.qR0Ref);
 
     indepIkPullDirWorld.copy(indepPullCache.pullDirRef).applyQuaternion(indepIkPivotQuat);
@@ -13230,6 +13328,17 @@ void main() {`
       indepIkPullDirWorld.y = 0;
       indepIkPullDirWorld.normalize();
     }
+
+    // Estima o offset inclinado da pegada esquerda (G0_tilted) para o clamp quadratico manter ambas as maos no alcance
+    if (lowerAlpha > 0.001) {
+      indepIkTiltAxisWorld.set(-indepIkPullDirWorld.z, 0, indepIkPullDirWorld.x);
+      if (indepIkTiltAxisWorld.lengthSq() > 1e-6) {
+        indepIkTiltAxisWorld.normalize();
+        indepIkLowerTiltQuat.setFromAxisAngle(indepIkTiltAxisWorld, 0.32 * lowerAlpha);
+        indepIkTiltedGripWorld.applyQuaternion(indepIkLowerTiltQuat);
+      }
+    }
+    indepIkTiltedGripWorld.add(indepIkWristR0World);
 
     const amp = THREE.MathUtils.clamp(safeFinite(entry.actionDynamics?.amplitude, 1), 0.25, 2.0);
     const pullDist = 0.21 * amp;
@@ -13249,7 +13358,7 @@ void main() {`
     }
 
     const maxReachL = (l1L + l2L) * 0.996;
-    indepIkDelta0.subVectors(indepIkGripL0World, indepIkShoulderL);
+    indepIkDelta0.subVectors(indepIkTiltedGripWorld, indepIkShoulderL);
     const bL = indepIkDelta0.dot(indepIkPullDirWorld);
     const cL = indepIkDelta0.lengthSq() - maxReachL * maxReachL;
     const discL = bL * bL - cL;
@@ -13262,88 +13371,142 @@ void main() {`
     s = Math.max(0, s);
 
     // 1. Mao direita: recua W_R0 + s * p_hat, polo (+0.35 * lado, -0.85, -0.40) com lado = -1 (braco direito)
-    indepIkTargetR.copy(indepIkWristR0World).addScaledVector(indepIkPullDirWorld, s);
-    indepIkDir.subVectors(indepIkTargetR, indepIkShoulderR);
-    const rawDistR = indepIkDir.length();
-    if (rawDistR > 0.03) {
-      const minReachR = Math.abs(l1R - l2R) + 0.025;
-      const dR = THREE.MathUtils.clamp(rawDistR, minReachR, maxReachR);
-      indepIkDir.divideScalar(rawDistR);
+    // Loop estritamente Zero-GC (sem closures por frame): no max 2 passes caso g_local precise de micro-ajuste de alcance
+    for (let rPass = 0; rPass < 2; rPass++) {
+      indepIkTargetR.copy(indepIkWristR0World).addScaledVector(indepIkPullDirWorld, s);
+      indepIkTargetRQuatWorld.copy(indepIkPivotQuat).multiply(indepPullCache.qR0Ref);
+      indepIkDir.subVectors(indepIkTargetR, indepIkShoulderR);
+      const rawDistR = indepIkDir.length();
+      if (rawDistR > 0.03) {
+        const minReachR = Math.abs(l1R - l2R) + 0.025;
+        const dR = THREE.MathUtils.clamp(rawDistR, minReachR, maxReachR);
+        indepIkDir.divideScalar(rawDistR);
 
-      const rightSideSign = -1;
-      indepIkPoleGoal
-        .set(0.35 * rightSideSign, -0.85, -0.40)
-        .normalize()
-        .applyQuaternion(indepIkPivotQuat);
-      indepIkPoleGoal.addScaledVector(indepIkDir, -indepIkPoleGoal.dot(indepIkDir));
-      if (indepIkPoleGoal.lengthSq() < 1e-5) {
-        indepIkPoleGoal.set(0, -1, 0);
-      } else {
-        indepIkPoleGoal.normalize();
-      }
+        const rightSideSign = -1;
+        indepIkPoleGoal
+          .set(0.35 * rightSideSign, -0.85, -0.40)
+          .normalize()
+          .applyQuaternion(indepIkPivotQuat);
+        indepIkPoleGoal.addScaledVector(indepIkDir, -indepIkPoleGoal.dot(indepIkDir));
+        if (indepIkPoleGoal.lengthSq() < 1e-5) {
+          indepIkPoleGoal.set(0, -1, 0);
+        } else {
+          indepIkPoleGoal.normalize();
+        }
 
-      indepIkPole0World.copy(indepPullCache.rightPole0Ref).applyQuaternion(indepIkPivotQuat);
-      indepIkPole0World.addScaledVector(indepIkDir, -indepIkPole0World.dot(indepIkDir));
-      const rawTPole = THREE.MathUtils.clamp(safePhase / 0.16, 0, 1);
-      const tPole = rawTPole * rawTPole * (3 - 2 * rawTPole);
-      if (tPole >= 0.999 || indepIkPole0World.lengthSq() < 1e-5) {
-        indepIkPole.copy(indepIkPoleGoal);
-      } else {
-        indepIkPole0World.normalize();
-        const dotP = THREE.MathUtils.clamp(indepIkPole0World.dot(indepIkPoleGoal), -1, 1);
-        indepIkUpper.crossVectors(indepIkPole0World, indepIkPoleGoal);
-        const signP = indepIkUpper.dot(indepIkDir) >= 0 ? 1 : -1;
-        const angP = Math.acos(dotP) * tPole * signP;
-        indepIkUpper.crossVectors(indepIkDir, indepIkPole0World);
+        indepIkPole0World.copy(indepPullCache.rightPole0Ref).applyQuaternion(indepIkPivotQuat);
+        indepIkPole0World.addScaledVector(indepIkDir, -indepIkPole0World.dot(indepIkDir));
+        const poleBlendPhase = Math.max(safePhase, lowerAlpha * 0.35);
+        const rawTPole = THREE.MathUtils.clamp(poleBlendPhase / 0.16, 0, 1);
+        const tPole = rawTPole * rawTPole * (3 - 2 * rawTPole);
+        if (tPole >= 0.999 || indepIkPole0World.lengthSq() < 1e-5) {
+          indepIkPole.copy(indepIkPoleGoal);
+        } else {
+          indepIkPole0World.normalize();
+          const dotP = THREE.MathUtils.clamp(indepIkPole0World.dot(indepIkPoleGoal), -1, 1);
+          indepIkUpper.crossVectors(indepIkPole0World, indepIkPoleGoal);
+          const signP = indepIkUpper.dot(indepIkDir) >= 0 ? 1 : -1;
+          const angP = Math.acos(dotP) * tPole * signP;
+          indepIkUpper.crossVectors(indepIkDir, indepIkPole0World);
+          if (indepIkUpper.lengthSq() > 1e-6) {
+            indepIkUpper.normalize();
+            indepIkPole
+              .copy(indepIkPole0World)
+              .multiplyScalar(Math.cos(angP))
+              .addScaledVector(indepIkUpper, Math.sin(angP))
+              .normalize();
+          } else {
+            indepIkPole.copy(indepIkPoleGoal);
+          }
+        }
+
+        const cosAlphaR = THREE.MathUtils.clamp(
+          (l1R * l1R + dR * dR - l2R * l2R) / (2 * l1R * dR),
+          -1,
+          1
+        );
+        const sinAlphaR = Math.sqrt(Math.max(0, 1 - cosAlphaR * cosAlphaR));
+        indepIkElbowTarget
+          .copy(indepIkShoulderR)
+          .addScaledVector(indepIkDir, l1R * cosAlphaR)
+          .addScaledVector(indepIkPole, l1R * sinAlphaR);
+
+        indepIkUpper.subVectors(indepIkElbowTarget, indepIkShoulderR);
         if (indepIkUpper.lengthSq() > 1e-6) {
           indepIkUpper.normalize();
-          indepIkPole
-            .copy(indepIkPole0World)
-            .multiplyScalar(Math.cos(angP))
-            .addScaledVector(indepIkUpper, Math.sin(angP))
-            .normalize();
-        } else {
-          indepIkPole.copy(indepIkPoleGoal);
+          aimDevCalibBoneSegmentWorld(rightArmBone, rightForeArmBone, indepIkUpper);
+
+          rightForeArmBone.getWorldPosition(indepIkElbowR);
+          indepIkLower.subVectors(indepIkTargetR, indepIkElbowR);
+          if (indepIkLower.lengthSq() > 1e-6) {
+            indepIkLower.normalize();
+            aimDevCalibBoneSegmentWorld(rightForeArmBone, rightHandBone, indepIkLower);
+          }
+
+          rightForeArmBone.updateWorldMatrix(true, false);
+          rightForeArmBone.getWorldQuaternion(indepIkParentQuatInv).invert();
+          rightHandBone.quaternion.copy(indepIkParentQuatInv).multiply(indepIkTargetRQuatWorld);
+          rightHandBone.updateMatrixWorld(true);
         }
       }
 
-      const cosAlphaR = THREE.MathUtils.clamp(
-        (l1R * l1R + dR * dR - l2R * l2R) / (2 * l1R * dR),
-        -1,
-        1
-      );
-      const sinAlphaR = Math.sqrt(Math.max(0, 1 - cosAlphaR * cosAlphaR));
-      indepIkElbowTarget
-        .copy(indepIkShoulderR)
-        .addScaledVector(indepIkDir, l1R * cosAlphaR)
-        .addScaledVector(indepIkPole, l1R * sinAlphaR);
+      syncRightHandSocketWorldScale();
+      toolMesh.updateMatrixWorld(true);
 
-      indepIkUpper.subVectors(indepIkElbowTarget, indepIkShoulderR);
-      if (indepIkUpper.lengthSq() > 1e-6) {
-        indepIkUpper.normalize();
-        aimDevCalibBoneSegmentWorld(rightArmBone, rightForeArmBone, indepIkUpper);
-
-        rightForeArmBone.getWorldPosition(indepIkElbowR);
-        indepIkLower.subVectors(indepIkTargetR, indepIkElbowR);
-        if (indepIkLower.lengthSq() > 1e-6) {
-          indepIkLower.normalize();
-          aimDevCalibBoneSegmentWorld(rightForeArmBone, rightHandBone, indepIkLower);
+      // Aterrissagem fechada Zero-GC do tambor branco no piso (y ~ floorY + 0.036 m) antes e durante toda a puxada
+      if (lowerAlpha > 0.001) {
+        rightHandBone.getWorldPosition(indepIkActualWristR);
+        indepIkDrumWorld.copy(indepPullCache.drumLocalTool).applyMatrix4(toolMesh.matrixWorld);
+        indepIkDrumVec.subVectors(indepIkDrumWorld, indepIkActualWristR);
+        const horizLen = Math.hypot(indepIkDrumVec.x, indepIkDrumVec.z);
+        const fullLen = indepIkDrumVec.length();
+        const targetDrumY = indepIkRootPos.y + 0.036;
+        if (horizLen > 0.08 && fullLen > 0.15 && indepIkDrumWorld.y > targetDrumY) {
+          indepIkTiltAxisWorld.set(
+            indepIkDrumVec.z / horizLen,
+            0,
+            -indepIkDrumVec.x / horizLen
+          );
+          const phi0 = Math.atan2(indepIkDrumVec.y, horizLen);
+          const sinGoal = THREE.MathUtils.clamp(
+            (targetDrumY - indepIkActualWristR.y) / fullLen,
+            -0.96,
+            0.96
+          );
+          const thetaFull = THREE.MathUtils.clamp(phi0 - Math.asin(sinGoal), 0, 0.72);
+          const theta = thetaFull * lowerAlpha;
+          if (theta > 1e-5) {
+            indepIkLowerTiltQuat.setFromAxisAngle(indepIkTiltAxisWorld, theta);
+            indepIkTargetRQuatWorld.premultiply(indepIkLowerTiltQuat);
+            rightForeArmBone.getWorldQuaternion(indepIkParentQuatInv).invert();
+            rightHandBone.quaternion
+              .copy(indepIkParentQuatInv)
+              .multiply(indepIkTargetRQuatWorld);
+            rightHandBone.updateMatrixWorld(true);
+            syncRightHandSocketWorldScale();
+            toolMesh.updateMatrixWorld(true);
+          }
         }
-
-        // Restaura quaternion mundial da mao direita para o rolo NAO inclinar nem levantar do piso
-        rightForeArmBone.updateWorldMatrix(true, false);
-        rightForeArmBone.getWorldQuaternion(indepIkParentQuatInv).invert();
-        rightHandBone.quaternion.copy(indepIkParentQuatInv).multiply(indepIkTargetRQuatWorld);
-        rightHandBone.updateMatrixWorld(true);
       }
+
+      indepIkTargetL.copy(indepPullCache.gLocalTool).applyMatrix4(toolMesh.matrixWorld);
+      if (rPass === 0 && lowerAlpha > 0.001 && discR >= 0) {
+        const preDistL = indepIkTargetL.distanceTo(indepIkShoulderL);
+        if (preDistL > maxReachL * 0.994) {
+          const extraPullS = Math.min(
+            (preDistL - maxReachL * 0.994) * 1.15,
+            Math.max(0, -bR + Math.sqrt(discR) - s)
+          );
+          if (extraPullS > 0.001) {
+            s += extraPullS;
+            continue;
+          }
+        }
+      }
+      break;
     }
 
-    // Sincroniza matriz mundial do rolo apos posicionar a mao direita
-    syncRightHandSocketWorldScale();
-    toolMesh.updateMatrixWorld(true);
-
     // 2. Mao esquerda: alvo G = matriz_do_rolo * g_local e polo perpendicular a (ombro -> G) no plano 0% (zero abducao)
-    indepIkTargetL.copy(indepPullCache.gLocalTool).applyMatrix4(toolMesh.matrixWorld);
     indepIkDir.subVectors(indepIkTargetL, indepIkShoulderL);
     const rawDistL = indepIkDir.length();
     if (rawDistL > 0.03) {
@@ -13446,6 +13609,115 @@ void main() {`
       indepRoloSurgeBlend = 0;
     }
 
+    // Temporizador Zero-GC de descida do rolo ate o chao (0 -> 1 em ~0.30s ao apertar R2; retorno suave a 0 ao soltar)
+    if (isContinuousCycle) {
+      roloLowerBlend = Math.min(1, roloLowerBlend + safeDt / 0.30);
+    } else if (isManualPhaseSlider) {
+      roloLowerBlend = THREE.MathUtils.smoothstep(safePhase, 0, 0.08);
+    } else {
+      roloLowerBlend = Math.max(0, roloLowerBlend - safeDt / 0.25);
+    }
+    const lowerEase = roloLowerBlend * roloLowerBlend * (3 - 2 * roloLowerBlend);
+
+    // Segura o ciclo de puxada em phase = 0 enquanto roloLowerBlend < 1 (aterrissagem do rolo no piso)
+    const rawRoloBase = getRawUniversalItemContextCalibration('rolo_primer', '3p_two_hands');
+    const roloSpeedScale = THREE.MathUtils.clamp(
+      safeFinite(rawRoloBase.actionDynamics?.speed, 0.58),
+      0.1,
+      3.0
+    );
+    if (isContinuousCycle) {
+      if (roloLowerBlend < 0.999) {
+        indepRoloPullElapsedSec = 0;
+        indepRoloGatedPhase01 = 0;
+      } else {
+        indepRoloPullElapsedSec += safeDt;
+        indepRoloGatedPhase01 =
+          0.5 - 0.5 * Math.cos(indepRoloPullElapsedSec * 5.0 * roloSpeedScale);
+      }
+    } else if (isManualPhaseSlider) {
+      indepRoloPullElapsedSec = 0;
+      indepRoloGatedPhase01 = safePhase;
+    } else {
+      indepRoloPullElapsedSec = 0;
+      indepRoloGatedPhase01 = 0;
+    }
+
+    const legIdleWeight = THREE.MathUtils.clamp(safeFinite(universalLegsPoseBlend, 1), 0, 1);
+
+    // Inclinacao extra suave do tronco na descida + interpolacao 0%->100% sincronizada com indepRoloGatedPhase01
+    if ((isContinuousCycle || roloLowerBlend > 0.001) && glbProceduralRig) {
+      const baseTp = rawRoloBase.bodyPose.torsoPelvis;
+      const endTp = rawRoloBase.actionEndPose?.bodyPose.torsoPelvis ?? baseTp;
+      const phaseTorso = isContinuousCycle ? indepRoloGatedPhase01 : 0;
+      const landExtraPitchDeg = 8.0 * lowerEase;
+      const dPitchRad =
+        ((safeFinite(endTp.torsoPitch, baseTp.torsoPitch) - safeFinite(baseTp.torsoPitch, 0)) *
+          phaseTorso +
+          landExtraPitchDeg) *
+        DEV_CALIB_DEG_TO_RAD;
+      const dYawRad =
+        (safeFinite(endTp.torsoYaw, baseTp.torsoYaw) - safeFinite(baseTp.torsoYaw, 0)) *
+        phaseTorso *
+        DEV_CALIB_DEG_TO_RAD;
+      const dRollRad =
+        (safeFinite(endTp.torsoRoll, baseTp.torsoRoll) - safeFinite(baseTp.torsoRoll, 0)) *
+        phaseTorso *
+        DEV_CALIB_DEG_TO_RAD;
+      if (Math.abs(dPitchRad) > 1e-4 || Math.abs(dYawRad) > 1e-4 || Math.abs(dRollRad) > 1e-4) {
+        if (glbProceduralRig.spine1 && glbProceduralRig.spine2) {
+          applyAdditiveCharacterDelta(
+            glbProceduralRig.spine,
+            dPitchRad * 0.4,
+            dYawRad * 0.4,
+            dRollRad * 0.4
+          );
+          applyAdditiveCharacterDelta(
+            glbProceduralRig.spine1,
+            dPitchRad * 0.35,
+            dYawRad * 0.35,
+            dRollRad * 0.35
+          );
+          applyAdditiveCharacterDelta(
+            glbProceduralRig.spine2,
+            dPitchRad * 0.25,
+            dYawRad * 0.25,
+            dRollRad * 0.25
+          );
+        } else if (glbProceduralRig.spine1) {
+          applyAdditiveCharacterDelta(
+            glbProceduralRig.spine,
+            dPitchRad * 0.55,
+            dYawRad * 0.55,
+            dRollRad * 0.55
+          );
+          applyAdditiveCharacterDelta(
+            glbProceduralRig.spine1,
+            dPitchRad * 0.45,
+            dYawRad * 0.45,
+            dRollRad * 0.45
+          );
+        } else {
+          applyAdditiveCharacterDelta(glbProceduralRig.spine, dPitchRad, dYawRad, dRollRad);
+        }
+      }
+      const dPelvisDrop =
+        (safeFinite(endTp.pelvisDropY, baseTp.pelvisDropY) - safeFinite(baseTp.pelvisDropY, 0)) *
+        phaseTorso *
+        legIdleWeight;
+      if (Math.abs(dPelvisDrop) > 1e-4 && glbProceduralRig.hips) {
+        const hipsBone = glbProceduralRig.hips.bone;
+        if (hipsBone.parent) {
+          hipsBone.parent.updateWorldMatrix(true, false);
+          hipsBone.parent.getWorldScale(universalBodyHipsScaleTmp);
+        } else {
+          universalBodyHipsScaleTmp.set(1, 1, 1);
+        }
+        const scaleY = Math.max(1e-4, Math.abs(universalBodyHipsScaleTmp.y));
+        hipsBone.position.y += dPelvisDrop / scaleY;
+      }
+    }
+
     if (isContinuousCycle || isManualPhaseSlider) {
       if (indepPullCache.valid && indepPullCache.itemId === 'rolo_primer') {
         const bx = indepPullCache.pullDirRef.x;
@@ -13459,71 +13731,72 @@ void main() {`
         indepSurgeFwdX = 0;
         indepSurgeFwdZ = 1;
       }
-      // Fase 0% -> +0.09 m (estica e aterrissa o rolo a frente); Fase 100% -> -0.13 m (recuo do corpo na puxada)
-      indepLastActiveLongitudinalM = THREE.MathUtils.lerp(0.09, -0.13, safePhase);
+      // Fase 0% -> +0.12 m (projeta para aterrissar o rolo bem a frente); Fase 100% -> -0.18 m (recuo amplo na puxada)
+      indepLastActiveLongitudinalM = THREE.MathUtils.lerp(0.12, -0.18, indepRoloGatedPhase01);
     }
 
     const effectiveSurgeWeight = isManualPhaseSlider
       ? THREE.MathUtils.smoothstep(safePhase, 0, 0.08)
-      : indepRoloSurgeBlend;
+      : lowerEase;
     const appliedLongitudinalM = indepLastActiveLongitudinalM * effectiveSurgeWeight;
     if (Math.abs(appliedLongitudinalM) > 1e-5) {
       modelPivot.position.x += indepSurgeFwdX * appliedLongitudinalM;
       modelPivot.position.z += indepSurgeFwdZ * appliedLongitudinalM;
     }
 
-    // Micro-passinhos automaticos de apoio em leftLeg e rightLeg durante o R2 (apenas quando parado no WASD)
-    const legIdleWeight = THREE.MathUtils.clamp(safeFinite(universalLegsPoseBlend, 1), 0, 1);
-    const stepWeight = indepRoloSurgeBlend * legIdleWeight;
-    if (isContinuousCycle) {
-      const phaseDelta = safePhase - indepPrevCyclePhase;
-      indepPrevCyclePhase = safePhase;
+    // Passos automaticos mais amplos e fluidos em leftLeg e rightLeg apenas quando roloLowerBlend >= 0.95 e sem WASD
+    const lowerStepGate = THREE.MathUtils.smoothstep(roloLowerBlend, 0.93, 1.0);
+    const stepWeight = indepRoloSurgeBlend * legIdleWeight * lowerStepGate;
+    if (isContinuousCycle && roloLowerBlend >= 0.95) {
+      const phaseDelta = indepRoloGatedPhase01 - indepPrevCyclePhase;
+      indepPrevCyclePhase = indepRoloGatedPhase01;
       if (Math.abs(phaseDelta) > 0.0002) {
         const targetPull01 = phaseDelta > 0 ? 1 : 0;
         indepPullDirBlend01 +=
           (targetPull01 - indepPullDirBlend01) * (1 - Math.exp(-16.0 * safeDt));
       }
     } else {
-      indepPrevCyclePhase = safePhase;
+      indepPrevCyclePhase = indepRoloGatedPhase01;
+      indepPullDirBlend01 = 1;
     }
 
     if (stepWeight > 0.002 && glbProceduralRig) {
-      const pullLeftPulse = evalIndepStepRaisedCosine(safePhase, 0.04, 0.62);
-      const pullRightPulse = evalIndepStepRaisedCosine(safePhase, 0.38, 0.96);
-      const invPhase = 1 - safePhase;
-      const pushRightPulse = evalIndepStepRaisedCosine(invPhase, 0.04, 0.62);
-      const pushLeftPulse = evalIndepStepRaisedCosine(invPhase, 0.38, 0.96);
+      const pullLeftPulse = evalIndepStepRaisedCosine(indepRoloGatedPhase01, 0.02, 0.60);
+      const pullRightPulse = evalIndepStepRaisedCosine(indepRoloGatedPhase01, 0.36, 0.98);
+      const invPhase = 1 - indepRoloGatedPhase01;
+      const pushRightPulse = evalIndepStepRaisedCosine(invPhase, 0.02, 0.60);
+      const pushLeftPulse = evalIndepStepRaisedCosine(invPhase, 0.36, 0.98);
 
       const leftStep01 = THREE.MathUtils.lerp(pushLeftPulse, pullLeftPulse, indepPullDirBlend01);
       const rightStep01 = THREE.MathUtils.lerp(pushRightPulse, pullRightPulse, indepPullDirBlend01);
 
       const lLift = leftStep01 * stepWeight;
       const rLift = rightStep01 * stepWeight;
-      const strideSwingRad = (0.5 - safePhase) * 0.075 * stepWeight;
+      const strideSwingRad = (0.5 - indepRoloGatedPhase01) * 0.19 * stepWeight;
 
       if (lLift > 1e-4 || Math.abs(strideSwingRad) > 1e-4) {
         applyAdditiveCharacterDelta(
           glbProceduralRig.leftUpLeg,
-          -0.135 * lLift - strideSwingRad,
+          -0.23 * lLift - strideSwingRad,
           0,
           0
         );
         if (lLift > 1e-4) {
-          applyAdditiveCharacterPitch(glbProceduralRig.leftLeg, 0.21 * lLift);
-          applyAdditiveCharacterPitch(glbProceduralRig.leftFoot, -0.08 * lLift);
+          applyAdditiveCharacterPitch(glbProceduralRig.leftLeg, 0.36 * lLift);
+          applyAdditiveCharacterPitch(glbProceduralRig.leftFoot, -0.13 * lLift);
         }
       }
 
       if (rLift > 1e-4 || Math.abs(strideSwingRad) > 1e-4) {
         applyAdditiveCharacterDelta(
           glbProceduralRig.rightUpLeg,
-          -0.135 * rLift + strideSwingRad,
+          -0.23 * rLift + strideSwingRad,
           0,
           0
         );
         if (rLift > 1e-4) {
-          applyAdditiveCharacterPitch(glbProceduralRig.rightLeg, 0.21 * rLift);
-          applyAdditiveCharacterPitch(glbProceduralRig.rightFoot, -0.08 * rLift);
+          applyAdditiveCharacterPitch(glbProceduralRig.rightLeg, 0.36 * rLift);
+          applyAdditiveCharacterPitch(glbProceduralRig.rightFoot, -0.13 * rLift);
         }
       }
 
@@ -30193,6 +30466,15 @@ void main() {`
         }
       }
 
+      const univStForRoloGate = getUniversalCalibratorState();
+      const isRoloGatedCycleMain =
+        indepTwoHandActiveItem === 'rolo_primer' &&
+        (isUniversalLivePreview
+          ? Boolean(univStForRoloGate.simulateActionR2)
+          : primerRollerCycleMode !== 'idle');
+      if (isRoloGatedCycleMain) {
+        setUniversalForceBasePoseRead(true);
+      }
       applyDevCalibrationPostureOverrides({
         applyWorkbenchOffset: pushPullTargetTypeCached === 'workbench',
         workbenchBlend: pushPullSmooth,
@@ -30203,6 +30485,9 @@ void main() {`
         runPoseBlend: isFrozenRunPose ? 1 : runBlend,
         kneelPoseBlend: isFrozenKneelPose ? 1 : kneelWorkBlend,
       });
+      if (isRoloGatedCycleMain) {
+        setUniversalForceBasePoseRead(false);
+      }
       applyIndependentTwoHandBodySurgeAndFootsteps(
         indepTwoHandActiveItem,
         primerRollerCycleMode !== 'idle',
@@ -30275,6 +30560,9 @@ void main() {`
       lastTwoHandPolePushPull = longHandlePushPull;
 
       capturePreDevCalibPoseSnapshot();
+      if (isRoloGatedCycleMain) {
+        setUniversalForceBasePoseRead(true);
+      }
       applyDevCalibrationHandAndToolOverrides({
         equippedToolQuatUpdatedThisFrame,
         leftToolQuatUpdatedThisFrame,
@@ -30282,19 +30570,28 @@ void main() {`
         skipLiveToolFineTune: poleRailBlendNow > 0.01,
         skipUniversalObjectTransform: indepPose.active,
       });
+      if (isRoloGatedCycleMain) {
+        setUniversalForceBasePoseRead(false);
+      }
       twoHandedPoleGripSolvedThisFrame =
         poleRailBlendNow > 0.01 &&
         solveTwoHandedPoleGrip3P(floorY, poleRailBlendNow, longHandlePushPull);
       if (indepPose.active && indepPose.entry && equippedTool3DMesh) {
+        const effectiveIndepPhase01 = isRoloGatedCycleMain
+          ? indepRoloGatedPhase01
+          : indepPose.phase01;
+        const effectiveIndepEntry = isRoloGatedCycleMain
+          ? getRawUniversalItemContextCalibration('rolo_primer', '3p_two_hands')
+          : indepPose.entry;
         syncRightHandSocketWorldScale();
         if (equippedTool3DMesh.parent) {
           equippedTool3DMesh.parent.updateWorldMatrix(true, false);
         }
         applyIndependentObjectPostPass(
           equippedTool3DMesh,
-          indepPose.entry,
+          effectiveIndepEntry,
           primerRollerCastReach01,
-          indepPose.phase01 > 0.001,
+          effectiveIndepPhase01 > 0.001 || roloLowerBlend > 0.001,
           paulaoGroup,
           indepPoseFrameCounter
         );
@@ -30308,8 +30605,8 @@ void main() {`
             glbProceduralRig.rightArm?.bone,
             glbProceduralRig.rightForeArm?.bone,
             glbProceduralRig.rightHand?.bone,
-            indepPose.entry,
-            indepPose.phase01
+            effectiveIndepEntry,
+            effectiveIndepPhase01
           );
         }
       }
