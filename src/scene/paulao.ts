@@ -22042,17 +22042,21 @@ void main() {`
         ? univPreviewCtx === '3p_left_hand'
           ? null
           : univPreviewNormalizedId
-        : baseStateTool3D;
+        : baseStateTool3D === 'primer_gallon'
+          ? 'rolo_primer'
+          : baseStateTool3D;
       const indepPose = resolveIndependentPoseContext(
         indepTargetItemId,
-        leftEquippedTool3DId,
+        baseStateTool3D === 'primer_gallon' ? 'primer_gallon' : leftEquippedTool3DId,
         primerRollerCycleMode !== 'idle',
         isUniversalLivePreview,
         univPreviewCtx ?? '3p_right_hand'
       );
       const univForceTwoHandSocket: boolean | undefined = indepPose.active
         ? indepTargetItemId === 'rolo_primer'
-          ? false
+          ? baseStateTool3D === 'primer_gallon'
+            ? undefined
+            : false
           : indepPose.contextId === '3p_two_hands'
         : isUniversalLivePreview && univPreviewNormalizedId
           ? univPreviewCtx === '3p_two_hands'
@@ -31659,16 +31663,6 @@ void main() {`
     if (paulaoGroup.visible && isGlbModelActive && glbRootObject) {
       syncSafetyGlassesVisuals();
       syncSpikedShoesVisuals();
-      const cbUsePoleSolver =
-        isLongHandleTool3D(equippedTool3DId) &&
-        Boolean(equippedTool3DMesh) &&
-        Boolean(getLivePoleGripConfig(equippedTool3DId).snapBothHandsToPole) &&
-        !isMenuShowcaseMode &&
-        !isFirstPersonHidden &&
-        !equippedTool3DIsTwoHanded &&
-        (leftEquippedTool3DId === null || equippedTool3DId === 'rolo_primer') &&
-        !getUniversalCalibratorState().liveContextPreview &&
-        !getDevStaticPoseFreezeState().enabled;
       const cbUnivState = getUniversalCalibratorState();
       const cbIndepPose = resolveIndependentPoseContext(
         equippedTool3DId,
@@ -31677,6 +31671,18 @@ void main() {`
         cbUnivState.liveContextPreview && isGlbModelActive && !isMenuShowcaseMode,
         cbUnivState.activeContextId
       );
+      const cbUsePoleSolver =
+        !cbIndepPose.active &&
+        equippedTool3DId !== 'rolo_primer' &&
+        isLongHandleTool3D(equippedTool3DId) &&
+        Boolean(equippedTool3DMesh) &&
+        Boolean(getLivePoleGripConfig(equippedTool3DId).snapBothHandsToPole) &&
+        !isMenuShowcaseMode &&
+        !isFirstPersonHidden &&
+        !equippedTool3DIsTwoHanded &&
+        leftEquippedTool3DId === null &&
+        !cbUnivState.liveContextPreview &&
+        !getDevStaticPoseFreezeState().enabled;
       applyDevCalibrationHandAndToolOverrides({
         equippedToolQuatUpdatedThisFrame: false,
         skipLiveToolFineTune: cbUsePoleSolver,
