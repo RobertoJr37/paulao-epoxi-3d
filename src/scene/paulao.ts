@@ -26,12 +26,12 @@ import {
 } from '../utils/locomotionAndWindowHelpers.ts';
 import {
   resolveIndependentPoseContext,
-  applyIndependentTwoHandPullIK,
   applyIndependentObjectPostPass,
 } from './independentPoseOverride';
 import {
   DevSocketPoseId,
   UniversalCalibrationContextId,
+  UniversalContextCalibrationEntry,
   UniversalFullBodyPose,
   UniversalGizmoTargetId,
   computeUniversalActionMotionDelta,
@@ -51,10 +51,12 @@ import {
   getLivePoleGripConfig,
   getLiveToolFineTuneEntry,
   getLiveToolFineTuneState,
+  getRawUniversalItemContextCalibration,
   getUniversalCalibratorState,
   resetLiveToolFineTune,
   setLivePoleGripConfigBatch,
   setLiveToolFineTuneAxis,
+  setUniversalForceBasePoseRead,
   getUniversalItemContextCalibration,
   getWorkbenchDosage3P,
   inferUniversalItemCategory,
@@ -12756,6 +12758,640 @@ void main() {`
       syncLeftHandSocketWorldScale();
     }
   };
+
+  // #region Zero-GC Independent 2-Hand Pull IK Solver (Caminho B)
+  const indepPullCache = {
+    valid: false,
+    capturedWhileWalking: false,
+    itemId: '',
+    sig: NaN,
+    wR0Ref: new THREE.Vector3(),
+    wL0Ref: new THREE.Vector3(),
+    qR0Ref: new THREE.Quaternion(),
+    pullDirRef: new THREE.Vector3(0, 0, -1),
+    rightPole0Ref: new THREE.Vector3(-0.35, -0.85, -0.40),
+    gLocalTool: new THREE.Vector3(),
+    qL0Tool: new THREE.Quaternion(),
+    leftPlaneNormalRef: new THREE.Vector3(1, 0, 0),
+    leftPole0Ref: new THREE.Vector3(0, -1, 0),
+  };
+
+  const indepPrePostureQuats: THREE.Quaternion[] = [];
+  const indepPrePosturePos: THREE.Vector3[] = [];
+  for (let i = 0; i < 20; i++) {
+    indepPrePostureQuats.push(new THREE.Quaternion());
+    indepPrePosturePos.push(new THREE.Vector3());
+  }
+  const indepPrePostureFingerQuats: THREE.Quaternion[] = [];
+  for (let i = 0; i < 64; i++) {
+    indepPrePostureFingerQuats.push(new THREE.Quaternion());
+  }
+  let indepSavedRootPosY = 0;
+  let indepSavedPivotPosY = 0;
+  let indepSavedAnatomicalCrouch = false;
+
+  const indepWarmupPostureOpts = {
+    applyWorkbenchOffset: false,
+    workbenchBlend: 0,
+    applyPouringOffset: false,
+    pouringBlend: 0,
+    bucketTransferBlend: 0,
+    floorPourBlend: 0,
+    runPoseBlend: 0,
+    kneelPoseBlend: 0,
+  };
+  const indepWarmupHandOpts = {
+    equippedToolQuatUpdatedThisFrame: false,
+    leftToolQuatUpdatedThisFrame: false,
+    pourHandCalibBlend: 0,
+    skipLiveToolFineTune: false,
+    skipUniversalObjectTransform: true,
+  };
+
+  const indepIkRefOrigin = new THREE.Vector3();
+  const indepIkPivotPos = new THREE.Vector3();
+  const indepIkRootPos = new THREE.Vector3();
+  const indepIkPivotQuat = new THREE.Quaternion();
+  const indepIkPivotQuatInv = new THREE.Quaternion();
+  const indepIkToolQuat = new THREE.Quaternion();
+  const indepIkToolQuatInv = new THREE.Quaternion();
+  const indepIkToolInvMat = new THREE.Matrix4();
+  const indepIkShoulderR = new THREE.Vector3();
+  const indepIkElbowR = new THREE.Vector3();
+  const indepIkWristR = new THREE.Vector3();
+  const indepIkShoulderL = new THREE.Vector3();
+  const indepIkElbowL = new THREE.Vector3();
+  const indepIkWristL = new THREE.Vector3();
+  const indepIkWristR0World = new THREE.Vector3();
+  const indepIkGripL0World = new THREE.Vector3();
+  const indepIkPullDirWorld = new THREE.Vector3();
+  const indepIkTargetR = new THREE.Vector3();
+  const indepIkTargetL = new THREE.Vector3();
+  const indepIkTargetRQuatWorld = new THREE.Quaternion();
+  const indepIkTargetLQuatWorld = new THREE.Quaternion();
+  const indepIkParentQuatInv = new THREE.Quaternion();
+  const indepIkHandWorldQ = new THREE.Quaternion();
+  const indepIkChord = new THREE.Vector3();
+  const indepIkDir = new THREE.Vector3();
+  const indepIkUpper = new THREE.Vector3();
+  const indepIkLower = new THREE.Vector3();
+  const indepIkPole = new THREE.Vector3();
+  const indepIkPoleGoal = new THREE.Vector3();
+  const indepIkPole0World = new THREE.Vector3();
+  const indepIkPlaneNormalWorld = new THREE.Vector3();
+  const indepIkElbowTarget = new THREE.Vector3();
+  const indepIkDelta0 = new THREE.Vector3();
+  const indepIkFwdWorld = new THREE.Vector3();
+
+  const computeIndependentTwoHandBaseSignature = (
+    e: UniversalContextCalibrationEntry
+  ): number => {
+    const bp = e.bodyPose;
+    let h =
+      safeFinite(e.objectPos?.x, 0) * 1.01 +
+      safeFinite(e.objectPos?.y, 0) * 1.03 +
+      safeFinite(e.objectPos?.z, 0) * 1.07 +
+      safeFinite(e.objectRotDeg?.x, 0) * 1.09 +
+      safeFinite(e.objectRotDeg?.y, 0) * 1.13 +
+      safeFinite(e.objectRotDeg?.z, 0) * 1.27 +
+      safeFinite(e.objectScale, 1) * 1.31 +
+      safeFinite(e.leftArmPos?.x, 0) * 1.37 +
+      safeFinite(e.leftArmPos?.y, 0) * 1.39 +
+      safeFinite(e.leftArmPos?.z, 0) * 1.49 +
+      safeFinite(e.leftArmRotDeg?.x, 0) * 1.51 +
+      safeFinite(e.leftArmRotDeg?.y, 0) * 1.57 +
+      safeFinite(e.leftArmRotDeg?.z, 0) * 1.63 +
+      safeFinite(e.rightArmPos?.x, 0) * 1.67 +
+      safeFinite(e.rightArmPos?.y, 0) * 1.73 +
+      safeFinite(e.rightArmPos?.z, 0) * 1.79 +
+      safeFinite(e.rightArmRotDeg?.x, 0) * 1.81 +
+      safeFinite(e.rightArmRotDeg?.y, 0) * 1.91 +
+      safeFinite(e.rightArmRotDeg?.z, 0) * 1.93;
+    if (bp) {
+      h +=
+        safeFinite(bp.headNeck?.pitch, 0) * 1.97 +
+        safeFinite(bp.headNeck?.yaw, 0) * 1.99 +
+        safeFinite(bp.headNeck?.roll, 0) * 2.11 +
+        safeFinite(bp.torsoPelvis?.torsoPitch, 0) * 2.23 +
+        safeFinite(bp.torsoPelvis?.torsoYaw, 0) * 2.27 +
+        safeFinite(bp.torsoPelvis?.torsoRoll, 0) * 2.29 +
+        safeFinite(bp.torsoPelvis?.pelvisDropY, 0) * 2.33 +
+        safeFinite(bp.leftArmJoints?.shoulder?.x, 0) * 2.39 +
+        safeFinite(bp.leftArmJoints?.shoulder?.y, 0) * 2.41 +
+        safeFinite(bp.leftArmJoints?.shoulder?.z, 0) * 2.51 +
+        safeFinite(bp.leftArmJoints?.elbowFlex, 0) * 2.57 +
+        safeFinite(bp.leftArmJoints?.wrist?.x, 0) * 2.63 +
+        safeFinite(bp.leftArmJoints?.wrist?.y, 0) * 2.69 +
+        safeFinite(bp.leftArmJoints?.wrist?.z, 0) * 2.71 +
+        safeFinite(bp.rightArmJoints?.shoulder?.x, 0) * 2.77 +
+        safeFinite(bp.rightArmJoints?.shoulder?.y, 0) * 2.81 +
+        safeFinite(bp.rightArmJoints?.shoulder?.z, 0) * 2.83 +
+        safeFinite(bp.rightArmJoints?.elbowFlex, 0) * 2.93 +
+        safeFinite(bp.rightArmJoints?.wrist?.x, 0) * 3.07 +
+        safeFinite(bp.rightArmJoints?.wrist?.y, 0) * 3.11 +
+        safeFinite(bp.rightArmJoints?.wrist?.z, 0) * 3.13 +
+        safeFinite(bp.leftLeg?.hipPitch, 0) * 3.17 +
+        safeFinite(bp.leftLeg?.hipRoll, 0) * 3.31 +
+        safeFinite(bp.leftLeg?.hipYaw, 0) * 3.37 +
+        safeFinite(bp.leftLeg?.kneeFlex, 0) * 3.47 +
+        safeFinite(bp.leftLeg?.anklePitch, 0) * 3.49 +
+        safeFinite(bp.rightLeg?.hipPitch, 0) * 3.53 +
+        safeFinite(bp.rightLeg?.hipRoll, 0) * 3.59 +
+        safeFinite(bp.rightLeg?.hipYaw, 0) * 3.67 +
+        safeFinite(bp.rightLeg?.kneeFlex, 0) * 3.73 +
+        safeFinite(bp.rightLeg?.anklePitch, 0) * 3.79;
+    }
+    return h;
+  };
+
+  const saveIndepBoneSlot = (bone: THREE.Object3D | null | undefined, idx: number) => {
+    if (!bone) return;
+    indepPrePostureQuats[idx].copy(bone.quaternion);
+    indepPrePosturePos[idx].copy(bone.position);
+  };
+
+  const restoreIndepBoneSlot = (bone: THREE.Object3D | null | undefined, idx: number) => {
+    if (!bone) return;
+    bone.quaternion.copy(indepPrePostureQuats[idx]);
+    bone.position.copy(indepPrePosturePos[idx]);
+  };
+
+  const snapshotPrePostureForIndepCapture = () => {
+    if (!glbProceduralRig) return;
+    indepSavedRootPosY = paulaoRoot.position.y;
+    indepSavedPivotPosY = modelPivot.position.y;
+    indepSavedAnatomicalCrouch = lastDevAnatomicalCrouchActive;
+    saveIndepBoneSlot(glbProceduralRig.hips?.bone, 0);
+    saveIndepBoneSlot(glbProceduralRig.spine?.bone, 1);
+    saveIndepBoneSlot(glbProceduralRig.spine1?.bone, 2);
+    saveIndepBoneSlot(glbProceduralRig.spine2?.bone, 3);
+    saveIndepBoneSlot(glbProceduralRig.neck?.bone, 4);
+    saveIndepBoneSlot(glbProceduralRig.head?.bone, 5);
+    saveIndepBoneSlot(glbProceduralRig.leftUpLeg?.bone, 6);
+    saveIndepBoneSlot(glbProceduralRig.leftLeg?.bone, 7);
+    saveIndepBoneSlot(glbProceduralRig.leftFoot?.bone, 8);
+    saveIndepBoneSlot(glbProceduralRig.rightUpLeg?.bone, 9);
+    saveIndepBoneSlot(glbProceduralRig.rightLeg?.bone, 10);
+    saveIndepBoneSlot(glbProceduralRig.rightFoot?.bone, 11);
+    saveIndepBoneSlot(glbProceduralRig.leftShoulder?.bone, 12);
+    saveIndepBoneSlot(glbProceduralRig.rightShoulder?.bone, 13);
+    saveIndepBoneSlot(glbProceduralRig.leftArm?.bone, 14);
+    saveIndepBoneSlot(glbProceduralRig.leftForeArm?.bone, 15);
+    saveIndepBoneSlot(glbProceduralRig.leftHand?.bone, 16);
+    saveIndepBoneSlot(glbProceduralRig.rightArm?.bone, 17);
+    saveIndepBoneSlot(glbProceduralRig.rightForeArm?.bone, 18);
+    saveIndepBoneSlot(glbProceduralRig.rightHand?.bone, 19);
+    const fLen = Math.min(glbProceduralRig.fingerBones.length, indepPrePostureFingerQuats.length);
+    for (let i = 0; i < fLen; i++) {
+      indepPrePostureFingerQuats[i].copy(glbProceduralRig.fingerBones[i].bone.quaternion);
+    }
+  };
+
+  const restorePrePostureAfterIndepCapture = () => {
+    if (!glbProceduralRig) return;
+    paulaoRoot.position.y = indepSavedRootPosY;
+    modelPivot.position.y = indepSavedPivotPosY;
+    lastDevAnatomicalCrouchActive = indepSavedAnatomicalCrouch;
+    restoreIndepBoneSlot(glbProceduralRig.hips?.bone, 0);
+    restoreIndepBoneSlot(glbProceduralRig.spine?.bone, 1);
+    restoreIndepBoneSlot(glbProceduralRig.spine1?.bone, 2);
+    restoreIndepBoneSlot(glbProceduralRig.spine2?.bone, 3);
+    restoreIndepBoneSlot(glbProceduralRig.neck?.bone, 4);
+    restoreIndepBoneSlot(glbProceduralRig.head?.bone, 5);
+    restoreIndepBoneSlot(glbProceduralRig.leftUpLeg?.bone, 6);
+    restoreIndepBoneSlot(glbProceduralRig.leftLeg?.bone, 7);
+    restoreIndepBoneSlot(glbProceduralRig.leftFoot?.bone, 8);
+    restoreIndepBoneSlot(glbProceduralRig.rightUpLeg?.bone, 9);
+    restoreIndepBoneSlot(glbProceduralRig.rightLeg?.bone, 10);
+    restoreIndepBoneSlot(glbProceduralRig.rightFoot?.bone, 11);
+    restoreIndepBoneSlot(glbProceduralRig.leftShoulder?.bone, 12);
+    restoreIndepBoneSlot(glbProceduralRig.rightShoulder?.bone, 13);
+    restoreIndepBoneSlot(glbProceduralRig.leftArm?.bone, 14);
+    restoreIndepBoneSlot(glbProceduralRig.leftForeArm?.bone, 15);
+    restoreIndepBoneSlot(glbProceduralRig.leftHand?.bone, 16);
+    restoreIndepBoneSlot(glbProceduralRig.rightArm?.bone, 17);
+    restoreIndepBoneSlot(glbProceduralRig.rightForeArm?.bone, 18);
+    restoreIndepBoneSlot(glbProceduralRig.rightHand?.bone, 19);
+    const fLen = Math.min(glbProceduralRig.fingerBones.length, indepPrePostureFingerQuats.length);
+    for (let i = 0; i < fLen; i++) {
+      glbProceduralRig.fingerBones[i].bone.quaternion.copy(indepPrePostureFingerQuats[i]);
+    }
+    modelPivot.updateMatrixWorld(true);
+  };
+
+  const updateIndepIkReferenceFrame = () => {
+    paulaoGroup.updateWorldMatrix(true, false);
+    modelPivot.updateMatrixWorld(true);
+    paulaoGroup.getWorldPosition(indepIkRootPos);
+    modelPivot.getWorldPosition(indepIkPivotPos);
+    modelPivot.getWorldQuaternion(indepIkPivotQuat);
+    indepIkPivotQuatInv.copy(indepIkPivotQuat).invert();
+    indepIkRefOrigin.set(
+      indepIkPivotPos.x,
+      indepIkRootPos.y + safeFinite(spikedShoeLiftSmooth, 0),
+      indepIkPivotPos.z
+    );
+  };
+
+  const captureIndependentTwoHandBasePose0 = (
+    itemId: string,
+    baseSig: number,
+    toolMesh: THREE.Object3D
+  ): void => {
+    if (!glbProceduralRig) return;
+    const leftArmBone = glbProceduralRig.leftArm?.bone;
+    const leftForeArmBone = glbProceduralRig.leftForeArm?.bone;
+    const leftHandBone = glbProceduralRig.leftHand?.bone;
+    const rightArmBone = glbProceduralRig.rightArm?.bone;
+    const rightForeArmBone = glbProceduralRig.rightForeArm?.bone;
+    const rightHandBone = glbProceduralRig.rightHand?.bone;
+    if (
+      !leftArmBone ||
+      !leftForeArmBone ||
+      !leftHandBone ||
+      !rightArmBone ||
+      !rightForeArmBone ||
+      !rightHandBone
+    ) {
+      return;
+    }
+
+    updateIndepIkReferenceFrame();
+    syncRightHandSocketWorldScale();
+    toolMesh.updateMatrixWorld(true);
+
+    rightArmBone.getWorldPosition(indepIkShoulderR);
+    rightForeArmBone.getWorldPosition(indepIkElbowR);
+    rightHandBone.getWorldPosition(indepIkWristR);
+    rightHandBone.getWorldQuaternion(indepIkHandWorldQ);
+
+    indepPullCache.wR0Ref
+      .copy(indepIkWristR)
+      .sub(indepIkRefOrigin)
+      .applyQuaternion(indepIkPivotQuatInv);
+    indepPullCache.qR0Ref.copy(indepIkPivotQuatInv).multiply(indepIkHandWorldQ);
+
+    indepIkUpper.subVectors(indepIkElbowR, indepIkShoulderR);
+    indepIkChord.subVectors(indepIkWristR, indepIkShoulderR);
+    if (indepIkChord.lengthSq() > 1e-6) {
+      indepIkChord.normalize();
+      indepIkPole
+        .copy(indepIkUpper)
+        .addScaledVector(indepIkChord, -indepIkUpper.dot(indepIkChord));
+      if (indepIkPole.lengthSq() > 1e-6) {
+        indepPullCache.rightPole0Ref
+          .copy(indepIkPole)
+          .normalize()
+          .applyQuaternion(indepIkPivotQuatInv)
+          .normalize();
+      } else {
+        indepPullCache.rightPole0Ref.set(-0.35, -0.85, -0.40).normalize();
+      }
+    } else {
+      indepPullCache.rightPole0Ref.set(-0.35, -0.85, -0.40).normalize();
+    }
+
+    leftArmBone.getWorldPosition(indepIkShoulderL);
+    leftForeArmBone.getWorldPosition(indepIkElbowL);
+    leftHandBone.getWorldPosition(indepIkWristL);
+
+    indepPullCache.wL0Ref
+      .copy(indepIkWristL)
+      .sub(indepIkRefOrigin)
+      .applyQuaternion(indepIkPivotQuatInv);
+
+    toolMesh.getWorldQuaternion(indepIkToolQuat);
+    indepIkPullDirWorld.set(0, 1, 0).applyQuaternion(indepIkToolQuat);
+    indepIkPullDirWorld.y = 0;
+
+    indepIkFwdWorld.set(0, 0, 1).applyQuaternion(indepIkPivotQuat);
+    indepIkFwdWorld.y = 0;
+    indepIkChord.subVectors(indepIkWristL, indepIkWristR);
+    indepIkChord.y = 0;
+
+    if (indepIkPullDirWorld.lengthSq() < 1e-6) {
+      if (indepIkChord.lengthSq() > 1e-4) {
+        indepIkPullDirWorld.copy(indepIkChord);
+      } else if (indepIkFwdWorld.lengthSq() > 1e-6) {
+        indepIkPullDirWorld.copy(indepIkFwdWorld).negate();
+      } else {
+        indepIkPullDirWorld.set(0, 0, -1);
+      }
+    } else if (indepIkFwdWorld.lengthSq() > 1e-6) {
+      if (indepIkPullDirWorld.dot(indepIkFwdWorld) > 0) {
+        indepIkPullDirWorld.negate();
+      }
+    } else if (indepIkChord.lengthSq() > 1e-4 && indepIkPullDirWorld.dot(indepIkChord) < 0) {
+      indepIkPullDirWorld.negate();
+    }
+
+    indepPullCache.pullDirRef
+      .copy(indepIkPullDirWorld)
+      .normalize()
+      .applyQuaternion(indepIkPivotQuatInv);
+    indepPullCache.pullDirRef.y = 0;
+    if (indepPullCache.pullDirRef.lengthSq() > 1e-6) {
+      indepPullCache.pullDirRef.normalize();
+    } else {
+      indepPullCache.pullDirRef.set(0, 0, -1);
+    }
+
+    indepIkToolInvMat.copy(toolMesh.matrixWorld).invert();
+    indepPullCache.gLocalTool.copy(indepIkWristL).applyMatrix4(indepIkToolInvMat);
+
+    leftHandBone.getWorldQuaternion(indepIkHandWorldQ);
+    indepIkToolQuatInv.copy(indepIkToolQuat).invert();
+    indepPullCache.qL0Tool.copy(indepIkToolQuatInv).multiply(indepIkHandWorldQ);
+
+    indepIkUpper.subVectors(indepIkElbowL, indepIkShoulderL);
+    indepIkDir.subVectors(indepIkWristL, indepIkShoulderL);
+    if (indepIkDir.lengthSq() > 1e-6) {
+      indepIkDir.normalize();
+      indepIkPole
+        .copy(indepIkUpper)
+        .addScaledVector(indepIkDir, -indepIkUpper.dot(indepIkDir));
+      if (indepIkPole.lengthSq() < 1e-6) {
+        indepIkPole.set(0.15, -0.75, -0.64).applyQuaternion(indepIkPivotQuat);
+        indepIkPole.addScaledVector(indepIkDir, -indepIkPole.dot(indepIkDir));
+      }
+      if (indepIkPole.lengthSq() < 1e-6) {
+        indepIkPole.set(0, -1, 0);
+      } else {
+        indepIkPole.normalize();
+      }
+      indepPullCache.leftPole0Ref
+        .copy(indepIkPole)
+        .applyQuaternion(indepIkPivotQuatInv)
+        .normalize();
+      indepIkPlaneNormalWorld.crossVectors(indepIkDir, indepIkPole);
+      if (indepIkPlaneNormalWorld.lengthSq() > 1e-6) {
+        indepPullCache.leftPlaneNormalRef
+          .copy(indepIkPlaneNormalWorld)
+          .normalize()
+          .applyQuaternion(indepIkPivotQuatInv)
+          .normalize();
+      } else {
+        indepPullCache.leftPlaneNormalRef.set(1, 0, 0);
+      }
+    }
+
+    indepPullCache.valid = true;
+    indepPullCache.capturedWhileWalking = currentSpeed > 0.08;
+    indepPullCache.itemId = itemId;
+    indepPullCache.sig = baseSig;
+  };
+
+  const applyIndependentTwoHandPullIK = (
+    itemId: string,
+    toolMesh: THREE.Object3D,
+    leftArmBone: THREE.Object3D | null | undefined,
+    leftForeArmBone: THREE.Object3D | null | undefined,
+    leftHandBone: THREE.Object3D | null | undefined,
+    rightArmBone: THREE.Object3D | null | undefined,
+    rightForeArmBone: THREE.Object3D | null | undefined,
+    rightHandBone: THREE.Object3D | null | undefined,
+    entry: UniversalContextCalibrationEntry,
+    phase01: number
+  ): void => {
+    if (
+      !leftArmBone ||
+      !leftForeArmBone ||
+      !leftHandBone ||
+      !rightArmBone ||
+      !rightForeArmBone ||
+      !rightHandBone
+    ) {
+      return;
+    }
+
+    const rawBase = getRawUniversalItemContextCalibration(itemId, '3p_two_hands');
+    const baseSig = computeIndependentTwoHandBaseSignature(rawBase);
+    const safePhase = THREE.MathUtils.clamp(safeFinite(phase01, 0), 0, 1);
+
+    if (safePhase <= 0.001) {
+      if (
+        !indepPullCache.valid ||
+        indepPullCache.itemId !== itemId ||
+        indepPullCache.sig !== baseSig ||
+        (indepPullCache.capturedWhileWalking && currentSpeed < 0.04)
+      ) {
+        captureIndependentTwoHandBasePose0(itemId, baseSig, toolMesh);
+      }
+      return;
+    }
+
+    if (
+      !indepPullCache.valid ||
+      indepPullCache.itemId !== itemId ||
+      indepPullCache.sig !== baseSig
+    ) {
+      captureIndependentTwoHandBasePose0(itemId, baseSig, toolMesh);
+      if (!indepPullCache.valid) return;
+    }
+
+    updateIndepIkReferenceFrame();
+
+    rightArmBone.getWorldPosition(indepIkShoulderR);
+    rightForeArmBone.getWorldPosition(indepIkElbowR);
+    rightHandBone.getWorldPosition(indepIkWristR);
+    const l1R = Math.max(0.08, indepIkShoulderR.distanceTo(indepIkElbowR));
+    const l2R = Math.max(0.08, indepIkElbowR.distanceTo(indepIkWristR));
+
+    leftArmBone.getWorldPosition(indepIkShoulderL);
+    leftForeArmBone.getWorldPosition(indepIkElbowL);
+    leftHandBone.getWorldPosition(indepIkWristL);
+    const l1L = Math.max(0.08, indepIkShoulderL.distanceTo(indepIkElbowL));
+    const l2L = Math.max(0.08, indepIkElbowL.distanceTo(indepIkWristL));
+
+    indepIkWristR0World
+      .copy(indepPullCache.wR0Ref)
+      .applyQuaternion(indepIkPivotQuat)
+      .add(indepIkRefOrigin);
+    indepIkGripL0World
+      .copy(indepPullCache.wL0Ref)
+      .applyQuaternion(indepIkPivotQuat)
+      .add(indepIkRefOrigin);
+    indepIkTargetRQuatWorld.copy(indepIkPivotQuat).multiply(indepPullCache.qR0Ref);
+
+    indepIkPullDirWorld.copy(indepPullCache.pullDirRef).applyQuaternion(indepIkPivotQuat);
+    indepIkPullDirWorld.y = 0;
+    if (indepIkPullDirWorld.lengthSq() > 1e-8) {
+      indepIkPullDirWorld.normalize();
+    } else {
+      indepIkPullDirWorld.set(0, 0, -1).applyQuaternion(indepIkPivotQuat);
+      indepIkPullDirWorld.y = 0;
+      indepIkPullDirWorld.normalize();
+    }
+
+    const amp = THREE.MathUtils.clamp(safeFinite(entry.actionDynamics?.amplitude, 1), 0.25, 2.0);
+    const pullDist = 0.20 * amp;
+    let s = safePhase * pullDist;
+
+    // Clamp s ao longo da linha horizontal p_hat dentro do alcance natural de ambos os bracos (Delta Y === 0)
+    const maxReachR = (l1R + l2R) * 0.996;
+    indepIkDelta0.subVectors(indepIkWristR0World, indepIkShoulderR);
+    const bR = indepIkDelta0.dot(indepIkPullDirWorld);
+    const cR = indepIkDelta0.lengthSq() - maxReachR * maxReachR;
+    const discR = bR * bR - cR;
+    if (discR >= 0) {
+      const sqrtR = Math.sqrt(discR);
+      s = THREE.MathUtils.clamp(s, -bR - sqrtR, -bR + sqrtR);
+    } else {
+      s = -bR;
+    }
+
+    const maxReachL = (l1L + l2L) * 0.996;
+    indepIkDelta0.subVectors(indepIkGripL0World, indepIkShoulderL);
+    const bL = indepIkDelta0.dot(indepIkPullDirWorld);
+    const cL = indepIkDelta0.lengthSq() - maxReachL * maxReachL;
+    const discL = bL * bL - cL;
+    if (discL >= 0) {
+      const sqrtL = Math.sqrt(discL);
+      s = THREE.MathUtils.clamp(s, -bL - sqrtL, -bL + sqrtL);
+    }
+    s = Math.max(0, s);
+
+    // 1. Mao direita: recua W_R0 + s * p_hat, polo (+0.35 * lado, -0.85, -0.40) com lado = -1 (braco direito)
+    indepIkTargetR.copy(indepIkWristR0World).addScaledVector(indepIkPullDirWorld, s);
+    indepIkDir.subVectors(indepIkTargetR, indepIkShoulderR);
+    const rawDistR = indepIkDir.length();
+    if (rawDistR > 0.03) {
+      const minReachR = Math.abs(l1R - l2R) + 0.025;
+      const dR = THREE.MathUtils.clamp(rawDistR, minReachR, maxReachR);
+      indepIkDir.divideScalar(rawDistR);
+
+      const rightSideSign = -1;
+      indepIkPoleGoal
+        .set(0.35 * rightSideSign, -0.85, -0.40)
+        .normalize()
+        .applyQuaternion(indepIkPivotQuat);
+      indepIkPoleGoal.addScaledVector(indepIkDir, -indepIkPoleGoal.dot(indepIkDir));
+      if (indepIkPoleGoal.lengthSq() < 1e-5) {
+        indepIkPoleGoal.set(0, -1, 0);
+      } else {
+        indepIkPoleGoal.normalize();
+      }
+
+      indepIkPole0World.copy(indepPullCache.rightPole0Ref).applyQuaternion(indepIkPivotQuat);
+      indepIkPole0World.addScaledVector(indepIkDir, -indepIkPole0World.dot(indepIkDir));
+      const rawTPole = THREE.MathUtils.clamp(safePhase / 0.16, 0, 1);
+      const tPole = rawTPole * rawTPole * (3 - 2 * rawTPole);
+      if (tPole >= 0.999 || indepIkPole0World.lengthSq() < 1e-5) {
+        indepIkPole.copy(indepIkPoleGoal);
+      } else {
+        indepIkPole0World.normalize();
+        const dotP = THREE.MathUtils.clamp(indepIkPole0World.dot(indepIkPoleGoal), -1, 1);
+        indepIkUpper.crossVectors(indepIkPole0World, indepIkPoleGoal);
+        const signP = indepIkUpper.dot(indepIkDir) >= 0 ? 1 : -1;
+        const angP = Math.acos(dotP) * tPole * signP;
+        indepIkUpper.crossVectors(indepIkDir, indepIkPole0World);
+        if (indepIkUpper.lengthSq() > 1e-6) {
+          indepIkUpper.normalize();
+          indepIkPole
+            .copy(indepIkPole0World)
+            .multiplyScalar(Math.cos(angP))
+            .addScaledVector(indepIkUpper, Math.sin(angP))
+            .normalize();
+        } else {
+          indepIkPole.copy(indepIkPoleGoal);
+        }
+      }
+
+      const cosAlphaR = THREE.MathUtils.clamp(
+        (l1R * l1R + dR * dR - l2R * l2R) / (2 * l1R * dR),
+        -1,
+        1
+      );
+      const sinAlphaR = Math.sqrt(Math.max(0, 1 - cosAlphaR * cosAlphaR));
+      indepIkElbowTarget
+        .copy(indepIkShoulderR)
+        .addScaledVector(indepIkDir, l1R * cosAlphaR)
+        .addScaledVector(indepIkPole, l1R * sinAlphaR);
+
+      indepIkUpper.subVectors(indepIkElbowTarget, indepIkShoulderR);
+      if (indepIkUpper.lengthSq() > 1e-6) {
+        indepIkUpper.normalize();
+        aimDevCalibBoneSegmentWorld(rightArmBone, rightForeArmBone, indepIkUpper);
+
+        rightForeArmBone.getWorldPosition(indepIkElbowR);
+        indepIkLower.subVectors(indepIkTargetR, indepIkElbowR);
+        if (indepIkLower.lengthSq() > 1e-6) {
+          indepIkLower.normalize();
+          aimDevCalibBoneSegmentWorld(rightForeArmBone, rightHandBone, indepIkLower);
+        }
+
+        // Restaura quaternion mundial da mao direita para o rolo NAO inclinar nem levantar do piso
+        rightForeArmBone.updateWorldMatrix(true, false);
+        rightForeArmBone.getWorldQuaternion(indepIkParentQuatInv).invert();
+        rightHandBone.quaternion.copy(indepIkParentQuatInv).multiply(indepIkTargetRQuatWorld);
+        rightHandBone.updateMatrixWorld(true);
+      }
+    }
+
+    // Sincroniza matriz mundial do rolo apos posicionar a mao direita
+    syncRightHandSocketWorldScale();
+    toolMesh.updateMatrixWorld(true);
+
+    // 2. Mao esquerda: alvo G = matriz_do_rolo * g_local e polo perpendicular a (ombro -> G) no plano 0% (zero abducao)
+    indepIkTargetL.copy(indepPullCache.gLocalTool).applyMatrix4(toolMesh.matrixWorld);
+    indepIkDir.subVectors(indepIkTargetL, indepIkShoulderL);
+    const rawDistL = indepIkDir.length();
+    if (rawDistL > 0.03) {
+      const minReachL = Math.abs(l1L - l2L) + 0.025;
+      const dL = THREE.MathUtils.clamp(rawDistL, minReachL, maxReachL);
+      indepIkDir.divideScalar(rawDistL);
+
+      indepIkPlaneNormalWorld
+        .copy(indepPullCache.leftPlaneNormalRef)
+        .applyQuaternion(indepIkPivotQuat)
+        .normalize();
+      indepIkPole.crossVectors(indepIkPlaneNormalWorld, indepIkDir);
+      if (indepIkPole.lengthSq() < 1e-5) {
+        indepIkPole0World.copy(indepPullCache.leftPole0Ref).applyQuaternion(indepIkPivotQuat);
+        indepIkPole
+          .copy(indepIkPole0World)
+          .addScaledVector(indepIkDir, -indepIkPole0World.dot(indepIkDir));
+      }
+      if (indepIkPole.lengthSq() < 1e-5) {
+        indepIkPole.set(0, -1, 0);
+      } else {
+        indepIkPole.normalize();
+      }
+
+      const cosAlphaL = THREE.MathUtils.clamp(
+        (l1L * l1L + dL * dL - l2L * l2L) / (2 * l1L * dL),
+        -1,
+        1
+      );
+      const sinAlphaL = Math.sqrt(Math.max(0, 1 - cosAlphaL * cosAlphaL));
+      indepIkElbowTarget
+        .copy(indepIkShoulderL)
+        .addScaledVector(indepIkDir, l1L * cosAlphaL)
+        .addScaledVector(indepIkPole, l1L * sinAlphaL);
+
+      indepIkUpper.subVectors(indepIkElbowTarget, indepIkShoulderL);
+      if (indepIkUpper.lengthSq() > 1e-6) {
+        indepIkUpper.normalize();
+        aimDevCalibBoneSegmentWorld(leftArmBone, leftForeArmBone, indepIkUpper);
+
+        leftForeArmBone.getWorldPosition(indepIkElbowL);
+        indepIkLower.subVectors(indepIkTargetL, indepIkElbowL);
+        if (indepIkLower.lengthSq() > 1e-6) {
+          indepIkLower.normalize();
+          aimDevCalibBoneSegmentWorld(leftForeArmBone, leftHandBone, indepIkLower);
+        }
+
+        // Mantem empunhadura esquerda solidaria ao eixo cilindrico do cabo sem torcer o pulso
+        toolMesh.getWorldQuaternion(indepIkToolQuat);
+        indepIkTargetLQuatWorld.copy(indepIkToolQuat).multiply(indepPullCache.qL0Tool);
+        leftForeArmBone.updateWorldMatrix(true, false);
+        leftForeArmBone.getWorldQuaternion(indepIkParentQuatInv).invert();
+        leftHandBone.quaternion.copy(indepIkParentQuatInv).multiply(indepIkTargetLQuatWorld);
+        leftHandBone.updateMatrixWorld(true);
+      }
+    }
+  };
+  // #endregion
 
   const solveTwoHandedPoleGrip3P = (
     floorYVal: number,
@@ -29366,6 +30002,57 @@ void main() {`
         }
       }
 
+      const indepTwoHandActiveItem =
+        indepPose.active &&
+        indepPose.contextId === '3p_two_hands' &&
+        equippedTool3DMesh &&
+        glbProceduralRig
+          ? indepTargetItemId || equippedTool3DId
+          : null;
+      if (indepTwoHandActiveItem && equippedTool3DMesh) {
+        const rawBaseTwoHandEntry = getRawUniversalItemContextCalibration(
+          indepTwoHandActiveItem,
+          '3p_two_hands'
+        );
+        const baseTwoHandSig = computeIndependentTwoHandBaseSignature(rawBaseTwoHandEntry);
+        const needsBaseCaptureNow =
+          !indepPullCache.valid ||
+          indepPullCache.itemId !== indepTwoHandActiveItem ||
+          indepPullCache.sig !== baseTwoHandSig;
+        if (needsBaseCaptureNow && indepPose.phase01 > 0.001) {
+          snapshotPrePostureForIndepCapture();
+          const savedLegW = universalLegsPoseBlend;
+          universalLegsPoseBlend = 1;
+          setUniversalForceBasePoseRead(true);
+          applyDevCalibrationPostureOverrides(indepWarmupPostureOpts);
+          enforceBootSoleFloorLock(floorY);
+          capturePreDevCalibPoseSnapshot();
+          indepWarmupHandOpts.equippedToolQuatUpdatedThisFrame = equippedToolQuatUpdatedThisFrame;
+          indepWarmupHandOpts.leftToolQuatUpdatedThisFrame = Boolean(leftToolQuatUpdatedThisFrame);
+          applyDevCalibrationHandAndToolOverrides(indepWarmupHandOpts);
+          syncRightHandSocketWorldScale();
+          if (equippedTool3DMesh.parent) {
+            equippedTool3DMesh.parent.updateWorldMatrix(true, false);
+          }
+          applyIndependentObjectPostPass(
+            equippedTool3DMesh,
+            rawBaseTwoHandEntry,
+            0,
+            false,
+            paulaoGroup,
+            undefined
+          );
+          captureIndependentTwoHandBasePose0(
+            indepTwoHandActiveItem,
+            baseTwoHandSig,
+            equippedTool3DMesh
+          );
+          setUniversalForceBasePoseRead(false);
+          universalLegsPoseBlend = savedLegW;
+          restorePrePostureAfterIndepCapture();
+        }
+      }
+
       applyDevCalibrationPostureOverrides({
         applyWorkbenchOffset: pushPullTargetTypeCached === 'workbench',
         workbenchBlend: pushPullSmooth,
@@ -29452,24 +30139,7 @@ void main() {`
         poleRailBlendNow > 0.01 &&
         solveTwoHandedPoleGrip3P(floorY, poleRailBlendNow, longHandlePushPull);
       if (indepPose.active && indepPose.entry && equippedTool3DMesh) {
-        if (
-          !isUniversalLivePreview &&
-          primerRollerCycleMode !== 'idle' &&
-          indepPose.contextId === '3p_two_hands' &&
-          glbProceduralRig
-        ) {
-          applyIndependentTwoHandPullIK(
-            modelPivot,
-            glbProceduralRig.leftArm?.bone,
-            glbProceduralRig.leftForeArm?.bone,
-            glbProceduralRig.leftHand?.bone,
-            glbProceduralRig.rightArm?.bone,
-            glbProceduralRig.rightForeArm?.bone,
-            glbProceduralRig.rightHand?.bone,
-            indepPose.entry,
-            primerRollerCastReach01
-          );
-        }
+        syncRightHandSocketWorldScale();
         if (equippedTool3DMesh.parent) {
           equippedTool3DMesh.parent.updateWorldMatrix(true, false);
         }
@@ -29477,10 +30147,24 @@ void main() {`
           equippedTool3DMesh,
           indepPose.entry,
           primerRollerCastReach01,
-          !isUniversalLivePreview && primerRollerCycleMode !== 'idle',
+          indepPose.phase01 > 0.001,
           paulaoGroup,
           indepPoseFrameCounter
         );
+        if (indepPose.contextId === '3p_two_hands' && glbProceduralRig) {
+          applyIndependentTwoHandPullIK(
+            indepTargetItemId || equippedTool3DId || 'rolo_primer',
+            equippedTool3DMesh,
+            glbProceduralRig.leftArm?.bone,
+            glbProceduralRig.leftForeArm?.bone,
+            glbProceduralRig.leftHand?.bone,
+            glbProceduralRig.rightArm?.bone,
+            glbProceduralRig.rightForeArm?.bone,
+            glbProceduralRig.rightHand?.bone,
+            indepPose.entry,
+            indepPose.phase01
+          );
+        }
       }
 
       // Batidinhas no fundo/lateral do balde de ponta-cabeça nos últimos 15% (85%..100%)
@@ -31727,11 +32411,17 @@ void main() {`
       syncSafetyGlassesVisuals();
       syncSpikedShoesVisuals();
       const cbUnivState = getUniversalCalibratorState();
+      const cbPreviewActive =
+        cbUnivState.liveContextPreview && isGlbModelActive && !isMenuShowcaseMode;
+      const cbTargetItemId =
+        (cbPreviewActive && cbUnivState.activeItemId
+          ? normalizeTool3DId(cbUnivState.activeItemId)
+          : null) || equippedTool3DId;
       const cbIndepPose = resolveIndependentPoseContext(
-        equippedTool3DId,
+        cbTargetItemId,
         leftEquippedTool3DId,
         primerRollerCycleMode !== 'idle',
-        cbUnivState.liveContextPreview && isGlbModelActive && !isMenuShowcaseMode,
+        cbPreviewActive,
         cbUnivState.activeContextId
       );
       const cbUsePoleSolver =
@@ -31746,6 +32436,41 @@ void main() {`
         leftEquippedTool3DId === null &&
         !cbUnivState.liveContextPreview &&
         !getDevStaticPoseFreezeState().enabled;
+      if (
+        cbIndepPose.active &&
+        cbIndepPose.contextId === '3p_two_hands' &&
+        cbTargetItemId &&
+        equippedTool3DMesh &&
+        glbProceduralRig &&
+        cbIndepPose.phase01 > 0.001
+      ) {
+        const cbRawBase = getRawUniversalItemContextCalibration(cbTargetItemId, '3p_two_hands');
+        const cbBaseSig = computeIndependentTwoHandBaseSignature(cbRawBase);
+        if (
+          !indepPullCache.valid ||
+          indepPullCache.itemId !== cbTargetItemId ||
+          indepPullCache.sig !== cbBaseSig
+        ) {
+          setUniversalForceBasePoseRead(true);
+          indepWarmupHandOpts.equippedToolQuatUpdatedThisFrame = false;
+          indepWarmupHandOpts.leftToolQuatUpdatedThisFrame = false;
+          applyDevCalibrationHandAndToolOverrides(indepWarmupHandOpts);
+          syncRightHandSocketWorldScale();
+          if (equippedTool3DMesh.parent) {
+            equippedTool3DMesh.parent.updateWorldMatrix(true, false);
+          }
+          applyIndependentObjectPostPass(
+            equippedTool3DMesh,
+            cbRawBase,
+            0,
+            false,
+            paulaoGroup,
+            undefined
+          );
+          captureIndependentTwoHandBasePose0(cbTargetItemId, cbBaseSig, equippedTool3DMesh);
+          setUniversalForceBasePoseRead(false);
+        }
+      }
       applyDevCalibrationHandAndToolOverrides({
         equippedToolQuatUpdatedThisFrame: false,
         skipLiveToolFineTune: cbUsePoleSolver,
@@ -31760,24 +32485,7 @@ void main() {`
       }
       if (cbIndepPose.active && cbIndepPose.entry && equippedTool3DMesh) {
         indepPoseFrameCounter += 1;
-        if (
-          !cbUnivState.liveContextPreview &&
-          primerRollerCycleMode !== 'idle' &&
-          cbIndepPose.contextId === '3p_two_hands' &&
-          glbProceduralRig
-        ) {
-          applyIndependentTwoHandPullIK(
-            modelPivot,
-            glbProceduralRig.leftArm?.bone,
-            glbProceduralRig.leftForeArm?.bone,
-            glbProceduralRig.leftHand?.bone,
-            glbProceduralRig.rightArm?.bone,
-            glbProceduralRig.rightForeArm?.bone,
-            glbProceduralRig.rightHand?.bone,
-            cbIndepPose.entry,
-            0.375
-          );
-        }
+        syncRightHandSocketWorldScale();
         if (equippedTool3DMesh.parent) {
           equippedTool3DMesh.parent.updateWorldMatrix(true, false);
         }
@@ -31785,10 +32493,24 @@ void main() {`
           equippedTool3DMesh,
           cbIndepPose.entry,
           0.375,
-          !cbUnivState.liveContextPreview && primerRollerCycleMode !== 'idle',
+          cbIndepPose.phase01 > 0.001,
           paulaoGroup,
           indepPoseFrameCounter
         );
+        if (cbIndepPose.contextId === '3p_two_hands' && glbProceduralRig) {
+          applyIndependentTwoHandPullIK(
+            cbTargetItemId || 'rolo_primer',
+            equippedTool3DMesh,
+            glbProceduralRig.leftArm?.bone,
+            glbProceduralRig.leftForeArm?.bone,
+            glbProceduralRig.leftHand?.bone,
+            glbProceduralRig.rightArm?.bone,
+            glbProceduralRig.rightForeArm?.bone,
+            glbProceduralRig.rightHand?.bone,
+            cbIndepPose.entry,
+            cbIndepPose.phase01
+          );
+        }
       }
       paulaoGroup.updateMatrixWorld(true);
       glbRootObject.traverse((child) => {

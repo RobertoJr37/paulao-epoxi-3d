@@ -22,7 +22,8 @@ const _indepResult: {
   active: boolean;
   contextId: UniversalCalibrationContextId;
   entry: UniversalContextCalibrationEntry | null;
-} = { active: false, contextId: '3p_right_hand', entry: null };
+  phase01: number;
+} = { active: false, contextId: '3p_right_hand', entry: null, phase01: 0 };
 
 const _interpolatedEntry: UniversalContextCalibrationEntry = {
   objectPos: { x: 0, y: 0, z: 0 },
@@ -282,6 +283,7 @@ export function resolveIndependentPoseContext(
     _indepResult.active = false;
     _indepResult.contextId = '3p_right_hand';
     _indepResult.entry = null;
+    _indepResult.phase01 = 0;
     return _indepResult;
   }
 
@@ -343,12 +345,14 @@ export function resolveIndependentPoseContext(
       _indepResult.active = true;
       _indepResult.contextId = ctx;
       _indepResult.entry = _interpolatedEntry;
+      _indepResult.phase01 = phase01;
       return _indepResult;
     }
 
     _indepResult.active = true;
     _indepResult.contextId = ctx;
     _indepResult.entry = rawEntry;
+    _indepResult.phase01 = 0;
     return _indepResult;
   }
 
@@ -357,6 +361,7 @@ export function resolveIndependentPoseContext(
   _indepResult.active = false;
   _indepResult.contextId = ctx;
   _indepResult.entry = null;
+  _indepResult.phase01 = 0;
   return _indepResult;
 }
 

@@ -3257,21 +3257,21 @@ export function createCategoryDefaultContextEntry(
       actionEndPose: {
         objectPos: { x: -0.231, y: -0.259, z: -0.2453 },
         objectRotDeg: { x: -160.91, y: 33, z: 40.5 },
-        leftArmPos: { x: -1.7227, y: -0.7632, z: -0.8872 },
+        leftArmPos: { x: -1.9627, y: -0.8132, z: 0.5628 },
         leftArmRotDeg: { x: -36, y: 48.5, z: 0 },
-        rightArmPos: { x: 1.646, y: -0.1157, z: -0.3215 },
+        rightArmPos: { x: 1.406, y: -0.1657, z: 1.1285 },
         rightArmRotDeg: { x: 3.5, y: 118, z: -28.5 },
         bodyPose: {
           headNeck: { pitch: -3, yaw: 0, roll: -4 },
-          torsoPelvis: { torsoPitch: 26, torsoYaw: 70, torsoRoll: 24, pelvisDropY: 0.25 },
+          torsoPelvis: { torsoPitch: 36, torsoYaw: 64, torsoRoll: 22, pelvisDropY: 0.25 },
           leftArmJoints: {
-            shoulder: { x: -82, y: -152, z: -174 },
-            elbowFlex: 88,
+            shoulder: { x: -69.5, y: -159.5, z: -180 },
+            elbowFlex: 47,
             wrist: { x: 29.5, y: 11, z: 18.5 },
           },
           rightArmJoints: {
-            shoulder: { x: -11, y: 16, z: 6 },
-            elbowFlex: 45,
+            shoulder: { x: 1.97, y: 7.99, z: 1 },
+            elbowFlex: 0,
             wrist: { x: 4.52, y: -0.09, z: 8.79 },
           },
           leftFingers: { gripClosePct: 4, thumbPct: 8, indexPct: 2, middleRingPinkyPct: 2.1 },
@@ -3506,7 +3506,7 @@ function loadUniversalCalibrationFromStorage(): void {
     const needsBucket2TwoHandsMigration = parsed.bucket2TwoHandsPivotV1 !== true;
     const needsBucket2RightHandMigration = parsed.bucket2RightHandPivotV1 !== true;
     const needsRoloPrimerTwoHandsMigration = parsed.roloPrimerTwoHandsPivotV1 !== true;
-    const needsRoloPrimerIndependentPoseMigration = parsed.roloPrimerIndependentPoseV9 !== true;
+    const needsRoloPrimerIndependentPoseMigration = parsed.roloPrimerIndependentPoseV10 !== true;
     let migratedHeatGun3p = false;
     let migratedBucket2TwoHands = false;
     let migratedBucket2RightHand = false;
@@ -3545,6 +3545,7 @@ function loadUniversalCalibrationFromStorage(): void {
           itemId === 'roloPrimerIndependentPoseV7' ||
           itemId === 'roloPrimerIndependentPoseV8' ||
           itemId === 'roloPrimerIndependentPoseV9' ||
+          itemId === 'roloPrimerIndependentPoseV10' ||
           !ctxMapRaw ||
           typeof ctxMapRaw !== 'object'
         ) {
@@ -3645,7 +3646,7 @@ function saveUniversalCalibrationToStorage(): void {
       bucket2TwoHandsPivotV1: true,
       bucket2RightHandPivotV1: true,
       roloPrimerTwoHandsPivotV1: true,
-      roloPrimerIndependentPoseV9: true,
+      roloPrimerIndependentPoseV10: true,
       activeItemId: universalRuntimeState.activeItemId,
       activeContextId: universalRuntimeState.activeContextId,
       catalog: catalogObj,
@@ -3774,11 +3775,20 @@ function getEditablePoseTarget(
   return { rawEntry, pose: rawEntry };
 }
 
+let forceUniversalBasePoseRead = false;
+
+export function setUniversalForceBasePoseRead(force: boolean): void {
+  forceUniversalBasePoseRead = force;
+}
+
 export function getUniversalItemContextCalibration(
   itemId: string,
   contextId: UniversalCalibrationContextId
 ): UniversalContextCalibrationEntry {
   const rawEntry = getRawUniversalEntry(itemId, contextId);
+  if (forceUniversalBasePoseRead) {
+    return rawEntry;
+  }
   if (isEditingEndKeyframeFor(itemId, contextId, rawEntry)) {
     const endPose = rawEntry.actionEndPose;
     _editingEndView.objectPos = endPose.objectPos;
