@@ -12,6 +12,19 @@ const GALLON_RESIN_GLB_KEY = 'galao_resina_a_glb';
 const GALLON_HARDENER_GLB_KEY = 'galao_endurecedor_b_glb';
 const VACUUM_GLB_KEY = 'aspirador_glb';
 
+const STATIC_MODEL_FALLBACK_MAP: Record<string, string> = {
+  [PAULAO_GLB_KEY]: 'paulao_3d.glb',
+  [MISTURADOR_GLB_KEY]: 'misturador_3d.glb',
+  [GARAGE_SUV_GLB_KEY]: 'suv_garagem_3d.glb',
+  [VAPO_GLB_KEY]: 'vapo_3d.glb',
+  [TOOLBOX_GLB_KEY]: 'caixa_ferramentas_3d.glb',
+  [BUCKET_YELLOW_GLB_KEY]: 'balde_amarelo_3d.glb',
+  [BUCKET_BLUE_GLB_KEY]: 'balde_azul_3d.glb',
+  [GALLON_RESIN_GLB_KEY]: 'galao_resina_a_3d.glb',
+  [GALLON_HARDENER_GLB_KEY]: 'galao_endurecedor_b_3d.glb',
+  [VACUUM_GLB_KEY]: 'aspirador_industrial_3d.glb',
+};
+
 export interface StoredPaulaoGlbRecord {
   blob: Blob;
   fileName: string;
@@ -71,7 +84,37 @@ async function saveGlbByKey(
   });
 }
 
-async function loadGlbByKey(
+function hasValidGlbMagicHeader(buffer: ArrayBuffer): boolean {
+  if (buffer.byteLength < 4) return false;
+  const header = new Uint8Array(buffer, 0, 4);
+  return header[0] === 0x67 && header[1] === 0x6c && header[2] === 0x54 && header[3] === 0x46;
+}
+
+async function loadStaticModelFallback(storageKey: string): Promise<StoredPaulaoGlbRecord | null> {
+  if (typeof fetch === 'undefined') return null;
+  const fileName = STATIC_MODEL_FALLBACK_MAP[storageKey];
+  if (!fileName) return null;
+
+  const candidates = [`./models/${fileName}`, `/models/${fileName}`];
+  for (const url of candidates) {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) continue;
+      const buffer = await res.arrayBuffer();
+      if (!hasValidGlbMagicHeader(buffer)) continue;
+      return {
+        blob: new Blob([buffer], { type: 'model/gltf-binary' }),
+        fileName,
+        updatedAt: 0,
+      };
+    } catch {
+      // Silencioso: tenta o próximo caminho ou retorna null sem quebrar o app
+    }
+  }
+  return null;
+}
+
+async function loadGlbFromIndexedDB(
   storageKey: string,
   defaultFileName: string
 ): Promise<StoredPaulaoGlbRecord | null> {
@@ -126,6 +169,21 @@ async function loadGlbByKey(
     tx.onerror = () => db.close();
     tx.onabort = () => db.close();
   });
+}
+
+async function loadGlbByKey(
+  storageKey: string,
+  defaultFileName: string
+): Promise<StoredPaulaoGlbRecord | null> {
+  try {
+    const stored = await loadGlbFromIndexedDB(storageKey, defaultFileName);
+    if (stored) {
+      return stored;
+    }
+  } catch {
+    // Se o IndexedDB falhar ou estiver indisponível, tenta o fallback estático
+  }
+  return loadStaticModelFallback(storageKey);
 }
 
 export async function savePaulaoGlbToIndexedDB(
