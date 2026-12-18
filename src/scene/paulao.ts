@@ -13224,7 +13224,7 @@ void main() {`
     }
 
     const amp = THREE.MathUtils.clamp(safeFinite(entry.actionDynamics?.amplitude, 1), 0.25, 2.0);
-    const pullDist = 0.20 * amp;
+    const pullDist = 0.34 * amp;
     let s = safePhase * pullDist;
 
     // Clamp s ao longo da linha horizontal p_hat dentro do alcance natural de ambos os bracos (Delta Y === 0)
@@ -13248,6 +13248,8 @@ void main() {`
     if (discL >= 0) {
       const sqrtL = Math.sqrt(discL);
       s = THREE.MathUtils.clamp(s, -bL - sqrtL, -bL + sqrtL);
+    } else {
+      s = Math.min(s, Math.max(0, -bL));
     }
     s = Math.max(0, s);
 
