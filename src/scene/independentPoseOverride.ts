@@ -115,8 +115,9 @@ function lerpAnglesVec3ZeroGc(
 function interpolateKeyframeZeroGc(
   base: UniversalContextCalibrationEntry,
   end: UniversalActionKeyframePose,
-  t: number
+  rawT: number
 ): void {
+  const t = THREE.MathUtils.clamp(Number.isFinite(rawT) ? rawT : 0, 0, 1);
   lerpVec3ZeroGc(_interpolatedEntry.objectPos, base.objectPos, end.objectPos, t);
   lerpAnglesVec3ZeroGc(_interpolatedEntry.objectRotDeg, base.objectRotDeg, end.objectRotDeg, t);
   _interpolatedEntry.objectScale = base.objectScale;
@@ -136,14 +137,25 @@ function interpolateKeyframeZeroGc(
   oBody.headNeck.roll = lerpAngleDeg(bBody.headNeck.roll, eBody.headNeck.roll, t);
 
   oBody.torsoPelvis.torsoPitch = lerpAngleDeg(bBody.torsoPelvis.torsoPitch, eBody.torsoPelvis.torsoPitch, t);
-  oBody.torsoPelvis.torsoYaw = lerpAngleDeg(bBody.torsoPelvis.torsoYaw, eBody.torsoPelvis.torsoYaw, t);
+  const rawTorsoYaw = lerpAngleDeg(bBody.torsoPelvis.torsoYaw, eBody.torsoPelvis.torsoYaw, t);
+  oBody.torsoPelvis.torsoYaw =
+    Math.abs(eBody.torsoPelvis.torsoYaw - bBody.torsoPelvis.torsoYaw) <= 180
+      ? THREE.MathUtils.clamp(
+          rawTorsoYaw,
+          Math.min(bBody.torsoPelvis.torsoYaw, eBody.torsoPelvis.torsoYaw),
+          Math.max(bBody.torsoPelvis.torsoYaw, eBody.torsoPelvis.torsoYaw)
+        )
+      : rawTorsoYaw;
   oBody.torsoPelvis.torsoRoll = lerpAngleDeg(bBody.torsoPelvis.torsoRoll, eBody.torsoPelvis.torsoRoll, t);
   oBody.torsoPelvis.pelvisDropY =
     bBody.torsoPelvis.pelvisDropY + (eBody.torsoPelvis.pelvisDropY - bBody.torsoPelvis.pelvisDropY) * t;
 
   lerpAnglesVec3ZeroGc(oBody.leftArmJoints.shoulder, bBody.leftArmJoints.shoulder, eBody.leftArmJoints.shoulder, t);
-  oBody.leftArmJoints.elbowFlex =
-    bBody.leftArmJoints.elbowFlex + (eBody.leftArmJoints.elbowFlex - bBody.leftArmJoints.elbowFlex) * t;
+  oBody.leftArmJoints.elbowFlex = THREE.MathUtils.clamp(
+    bBody.leftArmJoints.elbowFlex + (eBody.leftArmJoints.elbowFlex - bBody.leftArmJoints.elbowFlex) * t,
+    Math.min(bBody.leftArmJoints.elbowFlex, eBody.leftArmJoints.elbowFlex),
+    Math.max(bBody.leftArmJoints.elbowFlex, eBody.leftArmJoints.elbowFlex)
+  );
   lerpAnglesVec3ZeroGc(oBody.leftArmJoints.wrist, bBody.leftArmJoints.wrist, eBody.leftArmJoints.wrist, t);
 
   lerpAnglesVec3ZeroGc(oBody.rightArmJoints.shoulder, bBody.rightArmJoints.shoulder, eBody.rightArmJoints.shoulder, t);
