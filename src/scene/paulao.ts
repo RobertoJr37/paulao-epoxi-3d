@@ -26,6 +26,7 @@ import {
 } from '../utils/locomotionAndWindowHelpers.ts';
 import {
   resolveIndependentPoseContext,
+  applyIndependentTwoHandPullIK,
   applyIndependentObjectPostPass,
 } from './independentPoseOverride';
 import {
@@ -22045,7 +22046,7 @@ void main() {`
         : baseStateTool3D === 'primer_gallon'
           ? 'rolo_primer'
           : baseStateTool3D;
-      const indepPose = resolveIndependentPoseContext(
+      let indepPose = resolveIndependentPoseContext(
         indepTargetItemId,
         baseStateTool3D === 'primer_gallon' ? 'primer_gallon' : leftEquippedTool3DId,
         primerRollerCycleMode !== 'idle',
@@ -22872,6 +22873,14 @@ void main() {`
 
       primerRollerCastReach01 = Number.isFinite(primerRollerCastReach01) ? THREE.MathUtils.clamp(primerRollerCastReach01, 0, 1) : 0.375;
       primerRollerCastVel = Number.isFinite(primerRollerCastVel) ? primerRollerCastVel : 0;
+      indepPose = resolveIndependentPoseContext(
+        indepTargetItemId,
+        baseStateTool3D === 'primer_gallon' ? 'primer_gallon' : leftEquippedTool3DId,
+        primerRollerCycleMode !== 'idle',
+        isUniversalLivePreview,
+        univPreviewCtx ?? '3p_right_hand',
+        primerRollerCastReach01
+      );
       if (equippedTool3DId === 'rolo_primer') {
         paulaoGroup.userData.primerRollerReachM = isPrimerRollerCastActive
           ? 1.05 + primerRollerCastReach01 * 0.80
@@ -22892,12 +22901,16 @@ void main() {`
             -0.95,
             0.95
           );
-      const primerRollerForwardPitch = isPrimerRollerCastActive
-        ? 0.02 + primerRollerCastReach01 * 0.16
-        : 0;
-      const longHandleRightPitchDelta =
-        -longHandlePushPull * 0.24 - primerRollerForwardPitch;
-      const longHandleRightElbowDelta = -longHandlePushPull * 0.16;
+      const primerRollerForwardPitch =
+        !indepPose.active && isPrimerRollerCastActive
+          ? 0.02 + primerRollerCastReach01 * 0.16
+          : 0;
+      const longHandleRightPitchDelta = indepPose.active
+        ? 0
+        : -longHandlePushPull * 0.24 - primerRollerForwardPitch;
+      const longHandleRightElbowDelta = indepPose.active
+        ? 0
+        : -longHandlePushPull * 0.16;
       const longHandleLeftAbductionRad = 0.06;
       const longHandleLeftPitch =
         -0.44 - longHandlePushPull * 0.24 - primerRollerForwardPitch;
@@ -24554,6 +24567,7 @@ void main() {`
 
         // #region Long Handle 3P Procedural Torso Push-Pull Lean
         const rollerActiveSpineOsc =
+          !indepPose.active &&
           equippedTool3DId === 'rolo_primer' &&
           paulaoGroup.userData.isRollerRollingActive === true &&
           longHandleTwoHandBlend < 0.01
@@ -29407,6 +29421,24 @@ void main() {`
         poleRailBlendNow > 0.01 &&
         solveTwoHandedPoleGrip3P(floorY, poleRailBlendNow, longHandlePushPull);
       if (indepPose.active && indepPose.entry && equippedTool3DMesh) {
+        if (
+          !isUniversalLivePreview &&
+          primerRollerCycleMode !== 'idle' &&
+          indepPose.contextId === '3p_two_hands' &&
+          glbProceduralRig
+        ) {
+          applyIndependentTwoHandPullIK(
+            modelPivot,
+            glbProceduralRig.leftArm?.bone,
+            glbProceduralRig.leftForeArm?.bone,
+            glbProceduralRig.leftHand?.bone,
+            glbProceduralRig.rightArm?.bone,
+            glbProceduralRig.rightForeArm?.bone,
+            glbProceduralRig.rightHand?.bone,
+            indepPose.entry,
+            primerRollerCastReach01
+          );
+        }
         if (equippedTool3DMesh.parent) {
           equippedTool3DMesh.parent.updateWorldMatrix(true, false);
         }
@@ -31697,6 +31729,24 @@ void main() {`
       }
       if (cbIndepPose.active && cbIndepPose.entry && equippedTool3DMesh) {
         indepPoseFrameCounter += 1;
+        if (
+          !cbUnivState.liveContextPreview &&
+          primerRollerCycleMode !== 'idle' &&
+          cbIndepPose.contextId === '3p_two_hands' &&
+          glbProceduralRig
+        ) {
+          applyIndependentTwoHandPullIK(
+            modelPivot,
+            glbProceduralRig.leftArm?.bone,
+            glbProceduralRig.leftForeArm?.bone,
+            glbProceduralRig.leftHand?.bone,
+            glbProceduralRig.rightArm?.bone,
+            glbProceduralRig.rightForeArm?.bone,
+            glbProceduralRig.rightHand?.bone,
+            cbIndepPose.entry,
+            0.375
+          );
+        }
         if (equippedTool3DMesh.parent) {
           equippedTool3DMesh.parent.updateWorldMatrix(true, false);
         }

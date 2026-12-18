@@ -5,13 +5,66 @@ import {
   type UniversalContextCalibrationEntry,
 } from './devCalibration';
 
+const TORSO_PULL_RETURN_DEG = 8;
+const WRIST_PULL_BACK_METERS = 0.31;
+const WRIST_PULL_UP_METERS = 0.015;
+const WRIST_PITCH_EXTRA_DOWN_DEG = 4.0;
+const MIN_SAFE_HAND_LOCAL_Z = 0.165;
+const MAX_DRUM_FLOOR_TRIM_RAD = 0.16;
+const DRUM_RADIUS_METERS = 0.048;
+
+const _localAxisX = new THREE.Vector3(1, 0, 0);
 const _indepEuler = new THREE.Euler(0, 0, 0, 'XYZ');
 const _indepQuat = new THREE.Quaternion();
-const _worldSweepDir = new THREE.Vector3();
-const _localSweepOffset = new THREE.Vector3();
-const _parentWorldQuatInv = new THREE.Quaternion();
+const _drumCompQuat = new THREE.Quaternion();
 const _basePosFallback = new THREE.Vector3(0, 0, 0);
 const _baseQuatFallback = new THREE.Quaternion();
+
+const _pivotWorldQ = new THREE.Quaternion();
+const _charLeftWorld = new THREE.Vector3();
+const _pitchCompWorldQ = new THREE.Quaternion();
+const _preRightHandPos = new THREE.Vector3();
+const _preRightHandQuat = new THREE.Quaternion();
+const _preLeftHandPos = new THREE.Vector3();
+const _preLeftHandQuat = new THREE.Quaternion();
+const _rightPreLocal = new THREE.Vector3();
+const _leftPreLocal = new THREE.Vector3();
+const _pullDeltaWorld = new THREE.Vector3();
+const _gripOffsetWorld = new THREE.Vector3();
+const _rightTargetWorld = new THREE.Vector3();
+const _achievedRightHandPos = new THREE.Vector3();
+const _leftTargetWorld = new THREE.Vector3();
+const _desiredRightHandWorldQ = new THREE.Quaternion();
+const _desiredLeftHandWorldQ = new THREE.Quaternion();
+
+const _ikShoulderPos = new THREE.Vector3();
+const _ikElbowPos = new THREE.Vector3();
+const _ikHandPos = new THREE.Vector3();
+const _ikToTarget = new THREE.Vector3();
+const _ikDirToTarget = new THREE.Vector3();
+const _ikCurUpper = new THREE.Vector3();
+const _ikCurChord = new THREE.Vector3();
+const _ikCurPole = new THREE.Vector3();
+const _ikPullGoalPole = new THREE.Vector3();
+const _ikPole = new THREE.Vector3();
+const _ikPoleProj = new THREE.Vector3();
+const _ikElbowTarget = new THREE.Vector3();
+const _ikUpperDir = new THREE.Vector3();
+const _ikLowerDir = new THREE.Vector3();
+const _ikSegStart = new THREE.Vector3();
+const _ikSegEnd = new THREE.Vector3();
+const _ikSegCurDir = new THREE.Vector3();
+const _ikDeltaWorldQ = new THREE.Quaternion();
+const _ikBoneWorldQ = new THREE.Quaternion();
+const _ikParentWorldQ = new THREE.Quaternion();
+
+const _gripPivotWorldPos = new THREE.Vector3();
+const _drumWorldPos = new THREE.Vector3();
+const _meshWorldScale = new THREE.Vector3();
+const _meshWorldQuat = new THREE.Quaternion();
+const _meshWorldAxisX = new THREE.Vector3();
+const _gripToDrumWorld = new THREE.Vector3();
+
 const _indepResult: {
   active: boolean;
   contextId: UniversalCalibrationContextId;
@@ -20,18 +73,10 @@ const _indepResult: {
 
 let _lastActionReach01 = 1;
 let _activeEntryRef: UniversalContextCalibrationEntry | null = null;
-let _baseLeftElbowFlex = 0;
-let _baseRightElbowFlex = 0;
-let _baseLeftArmPosZ = 0;
-let _baseRightArmPosZ = 0;
 let _baseTorsoPitch = 0;
 
 function restoreActiveEntryBasePose(): void {
   if (!_activeEntryRef) return;
-  _activeEntryRef.bodyPose.leftArmJoints.elbowFlex = _baseLeftElbowFlex;
-  _activeEntryRef.bodyPose.rightArmJoints.elbowFlex = _baseRightElbowFlex;
-  _activeEntryRef.leftArmPos.z = _baseLeftArmPosZ;
-  _activeEntryRef.rightArmPos.z = _baseRightArmPosZ;
   _activeEntryRef.bodyPose.torsoPelvis.torsoPitch = _baseTorsoPitch;
   _activeEntryRef = null;
 }
@@ -40,14 +85,143 @@ function safeFinite(value: unknown, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
 }
 
+function aimBoneSegmentWorldZeroGc(
+  bone: THREE.Object3D,
+  childBone: THREE.Object3D,
+  desiredDirWorld: THREE.Vector3
+): void {
+  bone.updateMatrixWorld(true);
+  bone.getWorldPosition(_ikSegStart);
+  childBone.getWorldPosition(_ikSegEnd);
+  _ikSegCurDir.subVectors(_ikSegEnd, _ikSegStart);
+  if (_ikSegCurDir.lengthSq() < 1e-6) return;
+  _ikSegCurDir.normalize();
+  _ikDeltaWorldQ.setFromUnitVectors(_ikSegCurDir, desiredDirWorld);
+  bone.getWorldQuaternion(_ikBoneWorldQ);
+  _ikDeltaWorldQ.multiply(_ikBoneWorldQ);
+  if (bone.parent) {
+    bone.parent.getWorldQuaternion(_ikParentWorldQ);
+    bone.quaternion.copy(_ikParentWorldQ.invert()).multiply(_ikDeltaWorldQ);
+  } else {
+    bone.quaternion.copy(_ikDeltaWorldQ);
+  }
+  bone.updateMatrixWorld(true);
+}
+
+function solveArmPullTwoBoneIKZeroGc(
+  side: 'Left' | 'Right',
+  armBone: THREE.Object3D,
+  foreBone: THREE.Object3D,
+  handBone: THREE.Object3D,
+  targetWristWorld: THREE.Vector3,
+  desiredHandWorldQuat: THREE.Quaternion,
+  pull01: number
+): void {
+  armBone.getWorldPosition(_ikShoulderPos);
+  foreBone.getWorldPosition(_ikElbowPos);
+  handBone.getWorldPosition(_ikHandPos);
+
+  const l1 = Math.max(0.08, _ikShoulderPos.distanceTo(_ikElbowPos));
+  const l2 = Math.max(0.08, _ikElbowPos.distanceTo(_ikHandPos));
+
+  _ikToTarget.subVectors(targetWristWorld, _ikShoulderPos);
+  const rawDist = _ikToTarget.length();
+  if (rawDist <= 0.03) return;
+
+  const maxReach = (l1 + l2) * 0.996;
+  const minReach = Math.abs(l1 - l2) + 0.02;
+  const d = THREE.MathUtils.clamp(rawDist, minReach, maxReach);
+  _ikDirToTarget.copy(_ikToTarget).divideScalar(rawDist);
+
+  const sideSign = side === 'Left' ? 1 : -1;
+  _ikPullGoalPole
+    .set(0.48 * sideSign, -0.52, -0.70)
+    .normalize()
+    .applyQuaternion(_pivotWorldQ);
+
+  _ikCurUpper.subVectors(_ikElbowPos, _ikShoulderPos);
+  _ikCurChord.subVectors(_ikHandPos, _ikShoulderPos);
+  const curChordLen = _ikCurChord.length();
+  if (curChordLen > 1e-4) {
+    _ikCurChord.divideScalar(curChordLen);
+    _ikCurPole
+      .copy(_ikCurUpper)
+      .addScaledVector(_ikCurChord, -_ikCurUpper.dot(_ikCurChord));
+    if (_ikCurPole.lengthSq() > 1e-5) {
+      _ikCurPole.normalize();
+      _ikPole.copy(_ikCurPole).lerp(_ikPullGoalPole, 0.55 * pull01);
+      if (_ikPole.lengthSq() > 1e-5) {
+        _ikPole.normalize();
+      } else {
+        _ikPole.copy(_ikPullGoalPole);
+      }
+    } else {
+      _ikPole.copy(_ikPullGoalPole);
+    }
+  } else {
+    _ikPole.copy(_ikPullGoalPole);
+  }
+
+  _ikPoleProj
+    .copy(_ikPole)
+    .addScaledVector(_ikDirToTarget, -_ikPole.dot(_ikDirToTarget));
+  if (_ikPoleProj.lengthSq() < 1e-5) {
+    _ikPoleProj
+      .copy(_ikPullGoalPole)
+      .addScaledVector(_ikDirToTarget, -_ikPullGoalPole.dot(_ikDirToTarget));
+  }
+  if (_ikPoleProj.lengthSq() < 1e-5) {
+    _ikPoleProj.set(0, -1, 0);
+  } else {
+    _ikPoleProj.normalize();
+  }
+
+  const cosAlpha = THREE.MathUtils.clamp(
+    (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d),
+    -1,
+    1
+  );
+  const sinAlpha = Math.sqrt(Math.max(0, 1 - cosAlpha * cosAlpha));
+
+  _ikElbowTarget
+    .copy(_ikShoulderPos)
+    .addScaledVector(_ikDirToTarget, l1 * cosAlpha)
+    .addScaledVector(_ikPoleProj, l1 * sinAlpha);
+
+  _ikUpperDir.subVectors(_ikElbowTarget, _ikShoulderPos);
+  if (_ikUpperDir.lengthSq() > 1e-6) {
+    _ikUpperDir.normalize();
+    aimBoneSegmentWorldZeroGc(armBone, foreBone, _ikUpperDir);
+
+    foreBone.getWorldPosition(_ikElbowPos);
+    _ikLowerDir.subVectors(targetWristWorld, _ikElbowPos);
+    if (_ikLowerDir.lengthSq() > 1e-6) {
+      _ikLowerDir.normalize();
+      aimBoneSegmentWorldZeroGc(foreBone, handBone, _ikLowerDir);
+    }
+
+    foreBone.updateWorldMatrix(true, false);
+    foreBone.getWorldQuaternion(_ikParentWorldQ).invert();
+    handBone.quaternion.copy(_ikParentWorldQ).multiply(desiredHandWorldQuat);
+    handBone.updateMatrixWorld(true);
+  }
+}
+
 export function resolveIndependentPoseContext(
   itemId: string | null,
   leftItemId: string | null,
   isActionActive: boolean,
   isLivePreview: boolean,
-  livePreviewCtx: UniversalCalibrationContextId
+  livePreviewCtx: UniversalCalibrationContextId,
+  actionReach01?: number
 ): typeof _indepResult {
   restoreActiveEntryBasePose();
+
+  if (typeof actionReach01 === 'number' && Number.isFinite(actionReach01)) {
+    _lastActionReach01 = THREE.MathUtils.clamp(actionReach01, 0, 1);
+  } else if (!isActionActive) {
+    _lastActionReach01 = 1;
+  }
 
   if (!itemId) {
     _indepResult.active = false;
@@ -66,19 +240,10 @@ export function resolveIndependentPoseContext(
   if (entry?.independentPoseOverride === true) {
     if (!isLivePreview && isActionActive && ctx === '3p_two_hands') {
       const pull01 = 1 - THREE.MathUtils.clamp(_lastActionReach01, 0, 1);
-      _activeEntryRef = entry;
-      _baseLeftElbowFlex = safeFinite(entry.bodyPose.leftArmJoints.elbowFlex, 0);
-      _baseRightElbowFlex = safeFinite(entry.bodyPose.rightArmJoints.elbowFlex, 0);
-      _baseLeftArmPosZ = safeFinite(entry.leftArmPos.z, 0);
-      _baseRightArmPosZ = safeFinite(entry.rightArmPos.z, 0);
-      _baseTorsoPitch = safeFinite(entry.bodyPose.torsoPelvis.torsoPitch, 0);
-
-      if (pull01 > 0) {
-        entry.bodyPose.leftArmJoints.elbowFlex = _baseLeftElbowFlex + 34 * pull01;
-        entry.bodyPose.rightArmJoints.elbowFlex = _baseRightElbowFlex + 34 * pull01;
-        entry.leftArmPos.z = _baseLeftArmPosZ - 0.24 * pull01;
-        entry.rightArmPos.z = _baseRightArmPosZ - 0.24 * pull01;
-        entry.bodyPose.torsoPelvis.torsoPitch = _baseTorsoPitch - 8 * pull01;
+      if (pull01 > 1e-4) {
+        _activeEntryRef = entry;
+        _baseTorsoPitch = safeFinite(entry.bodyPose.torsoPelvis.torsoPitch, 0);
+        entry.bodyPose.torsoPelvis.torsoPitch = _baseTorsoPitch - TORSO_PULL_RETURN_DEG * pull01;
       }
     }
     _indepResult.active = true;
@@ -93,6 +258,101 @@ export function resolveIndependentPoseContext(
   return _indepResult;
 }
 
+export function applyIndependentTwoHandPullIK(
+  characterPivot: THREE.Object3D,
+  leftArmBone: THREE.Object3D | null | undefined,
+  leftForeArmBone: THREE.Object3D | null | undefined,
+  leftHandBone: THREE.Object3D | null | undefined,
+  rightArmBone: THREE.Object3D | null | undefined,
+  rightForeArmBone: THREE.Object3D | null | undefined,
+  rightHandBone: THREE.Object3D | null | undefined,
+  entry: UniversalContextCalibrationEntry,
+  actionReach01: number
+): void {
+  if (
+    !leftArmBone ||
+    !leftForeArmBone ||
+    !leftHandBone ||
+    !rightArmBone ||
+    !rightForeArmBone ||
+    !rightHandBone
+  ) {
+    return;
+  }
+
+  const reach01 = THREE.MathUtils.clamp(
+    Number.isFinite(actionReach01) ? actionReach01 : 1,
+    0,
+    1
+  );
+  const pull01 = 1 - reach01;
+  if (pull01 <= 1e-4) return;
+
+  characterPivot.updateMatrixWorld(true);
+  characterPivot.getWorldQuaternion(_pivotWorldQ);
+  _charLeftWorld.set(1, 0, 0).applyQuaternion(_pivotWorldQ);
+  if (_charLeftWorld.lengthSq() > 1e-6) {
+    _charLeftWorld.normalize();
+  } else {
+    _charLeftWorld.set(1, 0, 0);
+  }
+
+  rightHandBone.getWorldPosition(_preRightHandPos);
+  rightHandBone.getWorldQuaternion(_preRightHandQuat);
+  leftHandBone.getWorldPosition(_preLeftHandPos);
+  leftHandBone.getWorldQuaternion(_preLeftHandQuat);
+
+  _rightPreLocal.copy(_preRightHandPos);
+  characterPivot.worldToLocal(_rightPreLocal);
+  _leftPreLocal.copy(_preLeftHandPos);
+  characterPivot.worldToLocal(_leftPreLocal);
+
+  const amp = THREE.MathUtils.clamp(
+    safeFinite(entry.actionDynamics?.amplitude, 1) || 1,
+    0.5,
+    1.35
+  );
+  const minPreZ = Math.min(_rightPreLocal.z, _leftPreLocal.z);
+  const maxSafeBackMeters = Math.max(0.14, minPreZ - MIN_SAFE_HAND_LOCAL_Z);
+  const pullBackMeters = Math.min(WRIST_PULL_BACK_METERS * amp, maxSafeBackMeters) * pull01;
+  const pullUpMeters = WRIST_PULL_UP_METERS * amp * pull01;
+
+  _pullDeltaWorld.set(0, pullUpMeters, -pullBackMeters).applyQuaternion(_pivotWorldQ);
+  _rightTargetWorld.copy(_preRightHandPos).add(_pullDeltaWorld);
+
+  const wristCompRad = THREE.MathUtils.degToRad(
+    (TORSO_PULL_RETURN_DEG + WRIST_PITCH_EXTRA_DOWN_DEG) * pull01
+  );
+  _pitchCompWorldQ.setFromAxisAngle(_charLeftWorld, wristCompRad);
+
+  _desiredRightHandWorldQ.multiplyQuaternions(_pitchCompWorldQ, _preRightHandQuat);
+  _desiredLeftHandWorldQ.multiplyQuaternions(_pitchCompWorldQ, _preLeftHandQuat);
+  _gripOffsetWorld.subVectors(_preLeftHandPos, _preRightHandPos).applyQuaternion(_pitchCompWorldQ);
+
+  solveArmPullTwoBoneIKZeroGc(
+    'Right',
+    rightArmBone,
+    rightForeArmBone,
+    rightHandBone,
+    _rightTargetWorld,
+    _desiredRightHandWorldQ,
+    pull01
+  );
+
+  rightHandBone.getWorldPosition(_achievedRightHandPos);
+  _leftTargetWorld.copy(_achievedRightHandPos).add(_gripOffsetWorld);
+
+  solveArmPullTwoBoneIKZeroGc(
+    'Left',
+    leftArmBone,
+    leftForeArmBone,
+    leftHandBone,
+    _leftTargetWorld,
+    _desiredLeftHandWorldQ,
+    pull01
+  );
+}
+
 export function applyIndependentObjectPostPass(
   mesh: THREE.Object3D,
   entry: UniversalContextCalibrationEntry,
@@ -102,6 +362,7 @@ export function applyIndependentObjectPostPass(
   frameId?: number
 ): void {
   if (typeof frameId === 'number' && mesh.userData.__indepPoseLastFrameId === frameId) {
+    restoreActiveEntryBasePose();
     return;
   }
   mesh.userData.__indepPoseLastFrameId = frameId;
@@ -118,6 +379,7 @@ export function applyIndependentObjectPostPass(
         ? rawBaseScale.x
         : 1;
 
+  // Cabo 100% travado na pegada das maos (sweepMeters = 0 estrito: sem deslocamento linear solto)
   mesh.position.set(
     basePos.x + safeFinite(entry.objectPos?.x, 0),
     basePos.y + safeFinite(entry.objectPos?.y, 0),
@@ -135,28 +397,59 @@ export function applyIndependentObjectPostPass(
   mesh.scale.setScalar(baseS * s);
 
   if (isActionActive && mesh.parent) {
-    const reach01 = THREE.MathUtils.clamp(Number.isFinite(actionReach01) ? actionReach01 : 1, 0, 1);
+    const reach01 = THREE.MathUtils.clamp(
+      Number.isFinite(actionReach01) ? actionReach01 : 1,
+      0,
+      1
+    );
     _lastActionReach01 = reach01;
-    const amp = safeFinite(entry.actionDynamics?.amplitude, 1) || 1;
-    const sweepMeters = (reach01 - 1.0) * 0.78 * amp;
-    if (Math.abs(sweepMeters) > 1e-4) {
-      if (characterRoot) {
-        characterRoot.getWorldDirection(_worldSweepDir);
-        _worldSweepDir.y = 0;
-        if (_worldSweepDir.lengthSq() > 1e-6) {
-          _worldSweepDir.normalize();
-        } else {
-          _worldSweepDir.set(0, 0, 1);
-        }
-      } else {
-        _worldSweepDir.set(0, 0, 1);
+    const pull01 = 1 - reach01;
+
+    if (pull01 > 1e-4) {
+      let drumObj = mesh.userData.__cachedPrimerDrum as THREE.Object3D | null | undefined;
+      if (drumObj === undefined) {
+        drumObj = mesh.getObjectByName('primer_roller_drum') ?? null;
+        mesh.userData.__cachedPrimerDrum = drumObj;
       }
-      _worldSweepDir.multiplyScalar(sweepMeters);
-      mesh.parent.getWorldQuaternion(_parentWorldQuatInv).invert();
-      _localSweepOffset.copy(_worldSweepDir).applyQuaternion(_parentWorldQuatInv);
-      mesh.position.add(_localSweepOffset);
+      if (drumObj) {
+        mesh.updateWorldMatrix(true, false);
+        drumObj.updateWorldMatrix(true, false);
+        _gripPivotWorldPos.setFromMatrixPosition(mesh.matrixWorld);
+        _drumWorldPos.setFromMatrixPosition(drumObj.matrixWorld);
+        _meshWorldScale.setFromMatrixScale(drumObj.matrixWorld);
+
+        const floorY = characterRoot ? safeFinite(characterRoot.position.y, 0) : 0;
+        const targetDrumY =
+          floorY + DRUM_RADIUS_METERS * Math.max(0.25, Math.abs(_meshWorldScale.y));
+        const deltaDrumY = targetDrumY - _drumWorldPos.y;
+
+        // Pequena compensacao angular somente no eixo local X do tambor para mante-lo rente ao piso ao puxar
+        if (Math.abs(deltaDrumY) > 0.002) {
+          mesh.getWorldQuaternion(_meshWorldQuat);
+          _meshWorldAxisX.set(1, 0, 0).applyQuaternion(_meshWorldQuat);
+          if (_meshWorldAxisX.lengthSq() > 1e-6) {
+            _meshWorldAxisX.normalize();
+            _gripToDrumWorld.subVectors(_drumWorldPos, _gripPivotWorldPos);
+            const dYdTheta =
+              _meshWorldAxisX.z * _gripToDrumWorld.x -
+              _meshWorldAxisX.x * _gripToDrumWorld.z;
+            if (Math.abs(dYdTheta) > 0.15) {
+              const compRad =
+                THREE.MathUtils.clamp(
+                  deltaDrumY / dYdTheta,
+                  -MAX_DRUM_FLOOR_TRIM_RAD,
+                  MAX_DRUM_FLOOR_TRIM_RAD
+                ) * pull01;
+              _drumCompQuat.setFromAxisAngle(_localAxisX, compRad);
+              mesh.quaternion.multiply(_drumCompQuat);
+            }
+          }
+        }
+      }
     }
   } else {
     _lastActionReach01 = 1;
   }
+
+  restoreActiveEntryBasePose();
 }
