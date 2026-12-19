@@ -15394,9 +15394,13 @@ export function buildRoom(
         env.floorAfterMesh.visible = false;
         dirtOverlayMesh.visible = false;
       } else {
-        // 'RESINA_APLICADA': efeito espelhado vitrificado
+        // 'RESINA_APLICADA': efeito espelhado vitrificado (sem transmission na malha base para evitar piso preto)
+        env.floorBeforeMesh.visible = true;
         env.floorAfterMesh.visible = true;
         const matAfter = env.floorAfterMesh.material as THREE.MeshPhysicalMaterial;
+        matAfter.transmission = 0.0;
+        matAfter.transparent = false;
+        matAfter.opacity = 1.0;
         matAfter.clearcoat = 1.0;
         if (!isInteractiveResinActive && matAfter.roughness > 0.05) {
           matAfter.roughness = 0.05;

@@ -8715,43 +8715,68 @@ export function initSceneEngine(
     }
 
     if (mode === 'dye') {
-      // Corante líquido/translúcido: PBR vítreo real com tintura volumétrica em color + attenuationColor
-      mat.transmission = 0.72;
-      mat.transparent = false;
-      mat.opacity = 1.0;
-      mat.roughness = 0.03;
-      mat.ior = 1.50;
-      mat.clearcoat = 1.0;
-      mat.clearcoatRoughness = 0.02;
-      mat.metalness = 0.0;
-      mat.attenuationColor.setHex(colorHex);
-      mat.attenuationDistance = 0.24;
-      mat.thickness = 0.14;
       if (isSpreadSheet) {
+        // Overlay sobre piso base: PBR vítreo real com tintura volumétrica em color + attenuationColor
+        mat.transmission = 0.72;
+        mat.transparent = false;
+        mat.opacity = 1.0;
+        mat.roughness = 0.03;
+        mat.ior = 1.50;
+        mat.clearcoat = 1.0;
+        mat.clearcoatRoughness = 0.02;
+        mat.metalness = 0.0;
+        mat.attenuationColor.setHex(colorHex);
+        mat.attenuationDistance = 0.24;
+        mat.thickness = 0.14;
         mat.emissiveIntensity = 0.015;
         mat.envMapIntensity = RESIN_PBR_CONSTANTS.envMapIntensity;
       } else {
+        // Malha principal do piso curado: nunca usar transmission > 0 para não refratar vazio preto
+        mat.transmission = 0.0;
+        mat.transparent = false;
+        mat.opacity = 1.0;
+        mat.roughness = 0.03;
+        mat.ior = 1.50;
+        mat.clearcoat = 1.0;
+        mat.clearcoatRoughness = 0.015;
+        mat.metalness = 0.0;
+        mat.attenuationColor.setHex(0xffffff);
+        mat.attenuationDistance = Infinity;
+        mat.thickness = 0.0;
         mat.map = null;
         mat.envMapIntensity = 1.65;
       }
     } else if (mode === 'crystal') {
-      mat.transmission = 0.0;
-      mat.attenuationColor.setHex(0xffffff);
-      mat.attenuationDistance = Infinity;
-      mat.thickness = isSpreadSheet ? 0.008 : 0.0;
-      mat.transparent = true;
-      mat.opacity = isSpreadSheet ? 0.56 : 0.62;
-      mat.metalness = 0.0;
-      mat.roughness = 0.03;
-      mat.ior = 1.50;
-      mat.clearcoat = 1.0;
-      mat.clearcoatRoughness = isSpreadSheet ? 0.02 : 0.025;
       if (isSpreadSheet) {
+        mat.transmission = 0.0;
+        mat.attenuationColor.setHex(0xf4f8ff);
+        mat.attenuationDistance = 2.0;
+        mat.thickness = 0.008;
+        mat.transparent = true;
+        mat.opacity = 0.56;
+        mat.metalness = 0.0;
+        mat.roughness = 0.03;
+        mat.ior = 1.50;
+        mat.clearcoat = 1.0;
+        mat.clearcoatRoughness = 0.02;
         mat.emissiveIntensity = 0.035;
         mat.envMapIntensity = RESIN_PBR_CONSTANTS.envMapIntensity;
       } else {
+        // Malha principal do piso curado (Crystal/Incolor): opaca com cor clara bege-cimento + brilho cristalino
+        mat.transmission = 0.0;
+        mat.attenuationColor.setHex(0xf4f8ff);
+        mat.attenuationDistance = 2.0;
+        mat.thickness = 0.0;
+        mat.transparent = false;
+        mat.opacity = 1.0;
+        mat.color.setHex(0xe8e2d5);
+        mat.metalness = 0.0;
+        mat.roughness = 0.03;
+        mat.ior = 1.50;
+        mat.clearcoat = 1.0;
+        mat.clearcoatRoughness = 0.015;
         mat.map = (mat.userData.defaultAfterMap as THREE.Texture | null) ?? mat.map;
-        mat.envMapIntensity = 1.45;
+        mat.envMapIntensity = 1.55;
       }
     } else if (mode === 'metallic') {
       mat.transmission = 0.0;
@@ -35298,30 +35323,44 @@ export function initSceneEngine(
           ? Math.max(stage3PostHeatCureGloss01, 0.72)
           : THREE.MathUtils.clamp(stage3PostHeatCureGloss01, 0, 1);
         if (finalMat instanceof THREE.MeshPhysicalMaterial) {
-          scratchFloorMirrorColor.setHex(activeResinFinishColorHex);
           if (finalMat.map && !finalMat.userData.defaultAfterMap) {
             finalMat.userData.defaultAfterMap = finalMat.map;
           }
-          finalMat.color.copy(scratchFloorMirrorColor);
-          finalMat.map =
-            activeResinFinishMode === 'crystal'
-              ? ((finalMat.userData.defaultAfterMap as THREE.Texture | null) ?? finalMat.map)
-              : null;
-          finalMat.transparent = activeResinFinishMode === 'crystal';
-          finalMat.opacity = activeResinFinishMode === 'crystal' ? 0.62 : 1.0;
+          // Malha principal do piso curado nunca usa transmission > 0 nem opacity < 1 sem substrato, evitando piso preto no WebGL
+          finalMat.transmission = 0.0;
+          finalMat.transparent = false;
+          finalMat.opacity = 1.0;
+          finalMat.attenuationColor.setHex(0xf4f8ff);
+          finalMat.attenuationDistance = 2.0;
+          finalMat.thickness = 0.0;
           finalMat.metalness = activeResinFinishMode === 'metallic' ? 0.38 : 0.0;
           finalMat.reflectivity = THREE.MathUtils.clamp(1.0 - sevFinalCure * 0.32, 0.58, 1.0);
-          finalMat.ior = RESIN_PBR_CONSTANTS.ior;
+          finalMat.ior = 1.50;
+          if (activeResinFinishMode === 'crystal') {
+            finalMat.color.setHex(0xe8e2d5);
+            finalMat.map =
+              (finalMat.userData.defaultAfterMap as THREE.Texture | null) ?? finalMat.map;
+          } else {
+            scratchFloorMirrorColor.setHex(activeResinFinishColorHex);
+            finalMat.color.copy(scratchFloorMirrorColor);
+            finalMat.map = null;
+          }
           applyProgressiveMirrorGlossToFloorMaterial(
             finalMat,
             finalCureMirrorGloss01,
             finalCureDefectSeverity
           );
+          if (activeResinFinishMode === 'crystal' || activeResinFinishMode === 'dye') {
+            finalMat.roughness = 0.03;
+            finalMat.clearcoat = 1.0;
+            finalMat.clearcoatRoughness = 0.015;
+          }
           finalMat.polygonOffset = true;
           finalMat.polygonOffsetFactor = -1;
           finalMat.polygonOffsetUnits = -1;
           finalMat.needsUpdate = true;
         }
+        activeEnvCure.floorBeforeMesh.visible = true;
         room.setFloorState('RESINA_APLICADA');
         if (
           room.getSubstrate() === 'ceramic' &&
