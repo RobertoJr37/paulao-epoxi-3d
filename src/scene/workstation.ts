@@ -8953,6 +8953,7 @@ interface WorkstationDryRecessSpec extends WorkstationScenarioKitFlags {
     readonly maxZ: number;
   } | null;
   readonly toolboxLocalX: number;
+  readonly toolboxLocalZ?: number;
   readonly palletLocalX?: number;
   readonly palletLocalZ?: number;
   readonly vacuumLocalX?: number;
@@ -9120,15 +9121,16 @@ const WORKSTATION_ROOM_PROFILE_SPECS: Readonly<
       minZ: 2.5,
       maxZ: 5.3,
     },
-    toolboxLocalX: -2.25,
+    toolboxLocalX: -2.62,
+    toolboxLocalZ: 0.28,
     broomLocalX: 0.78,
     broomLocalZ: -0.22,
     palletLocalX: 1.52,
     palletLocalZ: -0.58,
-    vacuumLocalX: -2.95,
-    vacuumLocalZ: -0.45,
-    vapoLocalX: -3.50,
-    vapoLocalZ: -0.10,
+    vacuumLocalX: 1.56,
+    vacuumLocalZ: 0.42,
+    vapoLocalX: -3.45,
+    vapoLocalZ: 0.28,
     degreaserLocalX: 0.52,
     degreaserLocalZ: -0.22,
     orbitalSanderLocalX: -0.75,
@@ -9152,8 +9154,8 @@ const WORKSTATION_ROOM_PROFILE_SPECS: Readonly<
     // #region Secondary Buckets Scale & Unified Drum Anchor (industrial - garagem_oficina)
     secondaryBucketScale: 1.0,
     industrialTrashDrumScale: 1.0,
-    trashBinLocalX: 0.58,
-    trashBinLocalZ: -0.78,
+    trashBinLocalX: 0.72,
+    trashBinLocalZ: 0.42,
     // #endregion
   },
   // #endregion
@@ -9199,8 +9201,8 @@ const WORKSTATION_ROOM_PROFILE_SPECS: Readonly<
     // #region Secondary Buckets Scale & Unified Drum Anchor (industrial - cobertura_duplex)
     secondaryBucketScale: 1.0,
     industrialTrashDrumScale: 1.0,
-    trashBinLocalX: 0.58,
-    trashBinLocalZ: -0.78,
+    trashBinLocalX: 0.72,
+    trashBinLocalZ: 0.42,
     // #endregion
   },
   // #region Classic Loft (salao_loft) Profile Offsets for Unblocked Toolbox & Tools Access
@@ -34179,8 +34181,8 @@ export class WorkstationManager {
         // maxZ +4.60 (anchorZ +4.12, halfD 0.3705): localZ +0.05 -> worldZ +4.17, borda +4.5405 (~6.0cm da parede)
         return 0.05;
       case 'garagem_oficina':
-        // maxZ +5.30 (anchorZ +4.33, halfD 0.390): localZ +0.52 -> worldZ +4.85, borda +5.240 (~6.0cm da parede)
-        return 0.52;
+        // maxZ +5.30 (anchorZ +4.33, halfD 0.390): localZ +0.56 -> worldZ +4.89, borda +5.280 (~2.0cm do portao/parede)
+        return 0.56;
       case 'cobertura_duplex':
         // maxZ +5.80 (anchorZ +5.05, halfD 0.390): localZ +0.30 -> worldZ +5.35, borda +5.740 (~6.0cm da parede)
         return 0.30;
@@ -34203,7 +34205,7 @@ export class WorkstationManager {
       case 'cozinha_ilha':
         return 0.36;
       case 'garagem_oficina':
-        return 0.62;
+        return 0.72;
       case 'cobertura_duplex':
         return 0.62;
       // #region LOFT_CLASSIC_WORKSTATION_SPACING
@@ -34226,7 +34228,7 @@ export class WorkstationManager {
       case 'cozinha_ilha':
         return -0.88;
       case 'garagem_oficina':
-        return -0.56;
+        return 0.42;
       case 'cobertura_duplex':
         return -0.56;
       // #region LOFT_CLASSIC_WORKSTATION_SPACING
@@ -35830,6 +35832,11 @@ export class WorkstationManager {
     return this.compressPeripheralLocalX(rawX, isStarter ? 0.24 : 0.43);
   }
 
+  private getProfileToolboxTargetLocalZ(): number {
+    const rawZ = WORKSTATION_ROOM_PROFILE_SPECS[this.activeRoomProfileKey].toolboxLocalZ;
+    return typeof rawZ === 'number' ? rawZ : -0.58;
+  }
+
   // #region Toolbox Forward Rotation Target Resolver (Facing Room Center Across All 6 Rooms)
   private getProfileToolboxTargetYawY(
     roomKey: WorkstationRoomProfileKey = this.activeRoomProfileKey
@@ -36286,11 +36293,10 @@ export class WorkstationManager {
     if (this.syncUnifiedIndustrialTrashDrumForActiveProfile()) {
       changed = true;
     }
-    // #region Dona Marta (Sandbox) - Sync Imediato do compactTrashBinColliderBox com Nova Posicao da Lixeira (Zero-GC)
+    // #region Sync Imediato do compactTrashBinColliderBox com Nova Posicao da Lixeira (Zero-GC)
     if (
       changed &&
-      this.activeGameMode === 'sandbox' &&
-      this.activeRoomProfileKey === 'dona_marta_sala'
+      (this.activeGameMode === 'sandbox' || this.activeRoomProfileKey === 'garagem_oficina')
     ) {
       const drum = this.getIndustrialTrashDrumSibling();
       if (
@@ -36497,22 +36503,9 @@ export class WorkstationManager {
     const hasCustomOrGlbToolbox = Boolean(tbCustomOverride || this.toolboxGlbModel);
     if (repositionIndustrialToolbox && !this.isDraggingToolbox) {
       const targetToolboxYaw = this.getProfileToolboxTargetYawY();
-      let targetToolboxX = this.getProfileToolboxTargetLocalX();
-      let targetToolboxY = 0;
-      let targetToolboxZ = -0.58;
-      if (!hasCustomOrGlbToolbox && this.workbenchGroup && this.workbenchGroup.visible) {
-        const wbMetrics = this.getWorkbenchTabletopBoxMetrics();
-        const tableTopY = wbMetrics.worldMaxY - this.container.position.y;
-        const starterHalfW = 0.21;
-        const edgeMargin = 0.04;
-        const wbCenterX = this.workbenchGroup.position.x;
-        const wbCenterZ = this.workbenchGroup.position.z;
-        const wbRightEdgeX = wbCenterX + wbMetrics.halfW;
-        // Posiciona a maleta starter sobre o lado livre do tampo (sem colidir com Balanca 2:1 nem galoes)
-        targetToolboxX = Math.max(wbCenterX + 0.38, wbRightEdgeX - starterHalfW - edgeMargin);
-        targetToolboxY = tableTopY;
-        targetToolboxZ = wbCenterZ;
-      }
+      const targetToolboxX = this.getProfileToolboxTargetLocalX();
+      const targetToolboxY = 0;
+      const targetToolboxZ = this.getProfileToolboxTargetLocalZ();
       WORKSTATION_ITEM_ORIGIN_TRANSFORMS.toolbox.position.x = targetToolboxX;
       WORKSTATION_ITEM_ORIGIN_TRANSFORMS.toolbox.position.y = targetToolboxY;
       WORKSTATION_ITEM_ORIGIN_TRANSFORMS.toolbox.position.z = targetToolboxZ;
@@ -37135,10 +37128,11 @@ export class WorkstationManager {
       this.syncSingleMisturadorVisibility();
     }
     const targetTbX = this.getProfileToolboxTargetLocalX();
+    const targetTbZ = this.getProfileToolboxTargetLocalZ();
     const targetTbYaw = this.getProfileToolboxTargetYawY(resolvedRoomKey);
     WORKSTATION_ITEM_ORIGIN_TRANSFORMS.toolbox.position.x = targetTbX;
     WORKSTATION_ITEM_ORIGIN_TRANSFORMS.toolbox.position.y = 0;
-    WORKSTATION_ITEM_ORIGIN_TRANSFORMS.toolbox.position.z = -0.58;
+    WORKSTATION_ITEM_ORIGIN_TRANSFORMS.toolbox.position.z = targetTbZ;
     WORKSTATION_ITEM_ORIGIN_TRANSFORMS.toolbox.rotation.y = targetTbYaw;
     // #region Campaign Locked Items Industrial-Only Toolbox Gate & Forward Rotation Alignment
     if (this.toolboxGroup) {
@@ -37147,7 +37141,7 @@ export class WorkstationManager {
       }
       if (!this.isDraggingToolbox) {
         const tbRot = WORKSTATION_ITEM_ORIGIN_TRANSFORMS.toolbox.rotation;
-        this.toolboxGroup.position.set(targetTbX, 0, -0.58);
+        this.toolboxGroup.position.set(targetTbX, 0, targetTbZ);
         this.toolboxGroup.rotation.set(tbRot.x, targetTbYaw, tbRot.z);
       }
       this.toolboxGroup.visible = this.isIndustrialToolboxCartAllowed();
