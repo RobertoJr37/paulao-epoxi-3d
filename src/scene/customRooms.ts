@@ -2,6 +2,15 @@ import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import coberturaCidadeLoopUrl from '../assets/images/cobertura_cidade_loop.mp4';
 
+export function isTecnopoxiEditionActive(): boolean {
+  const env = (import.meta as unknown as { env?: Record<string, unknown> }).env;
+  if (env?.VITE_EDITION === 'tecnopoxi_demo') return true;
+  if (env?.DEV && typeof window !== 'undefined') {
+    return new URLSearchParams(window.location.search).get('edition') === 'tecnopoxi_demo';
+  }
+  return false;
+}
+
 export interface ActiveRoomLayout {
   id: 'dona_marta_sala' | string;
   width: number;
@@ -11144,6 +11153,52 @@ export function buildOficinaGaragemRoomShell(options?: {
     ogBayBackZ,
     'og_dry_bay_south_gate_header'
   );
+  if (isTecnopoxiEditionActive() && typeof document !== 'undefined') {
+    const bannerCanvas = document.createElement('canvas');
+    bannerCanvas.width = 1024;
+    bannerCanvas.height = 256;
+    const bCtx = bannerCanvas.getContext('2d');
+    if (bCtx) {
+      bCtx.fillStyle = '#0b2545';
+      bCtx.fillRect(0, 0, 1024, 256);
+
+      bCtx.fillStyle = '#1d4ed8';
+      bCtx.fillRect(0, 0, 1024, 18);
+      bCtx.fillRect(0, 238, 1024, 18);
+
+      bCtx.strokeStyle = '#ffffff';
+      bCtx.lineWidth = 6;
+      bCtx.strokeRect(20, 26, 984, 204);
+
+      bCtx.fillStyle = '#ffffff';
+      bCtx.textAlign = 'center';
+      bCtx.textBaseline = 'middle';
+      bCtx.font = '900 48px sans-serif';
+      bCtx.fillText('CENTRO DE TREINAMENTO TECNÓPOXI', 512, 102);
+
+      bCtx.fillStyle = '#bfdbfe';
+      bCtx.font = '700 28px sans-serif';
+      bCtx.fillText('PADRÃO DE APLICAÇÃO · MÓDULO 2:1', 512, 174);
+
+      const bannerTex = trackTex(new THREE.CanvasTexture(bannerCanvas));
+      bannerTex.colorSpace = THREE.SRGBColorSpace;
+      bannerTex.needsUpdate = true;
+
+      const bannerMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          map: bannerTex,
+          roughness: 0.45,
+          metalness: 0.05,
+        })
+      );
+      const bannerMesh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(2.40, 0.60)), bannerMat);
+      bannerMesh.name = 'og_tecnopoxi_training_banner';
+      bannerMesh.position.set(OG_GATE_CENTER_X, OG_GATE_HEIGHT + 0.34, OG_RECESS_MAX_Z - 0.014);
+      bannerMesh.rotation.y = Math.PI;
+      bannerMesh.raycast = () => {};
+      ogDryBayGroup.add(bannerMesh);
+    }
+  }
   // #endregion
 
   for (const [rcx, rcz, rtag] of [

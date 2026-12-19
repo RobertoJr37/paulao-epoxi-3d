@@ -89,7 +89,112 @@ import {
   COZINHA_GOURMET_ROOM_LAYOUT,
   DONA_MARTA_ROOM_LAYOUT,
   OFICINA_GARAGEM_ROOM_LAYOUT,
+  isTecnopoxiEditionActive,
 } from './customRooms';
+
+const FORCE_PROCEDURAL_TOOLBOX_CART = true;
+
+function createTecnopoxiGallonLabelTexture(
+  isResinA: boolean,
+  maxAniso: number = 4
+): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const cacheKey = `label:tecnopoxi:gallon:${isResinA ? 'A' : 'B'}:512x512:aniso=${maxAniso}`;
+  return getOrCreateWorkstationCanvasTexture(cacheKey, () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+
+    // Base branca institucional Tecnopoxi
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Faixa superior azul-marinho / azul institucional
+    ctx.fillStyle = isResinA ? '#0b2545' : '#1e3a8a';
+    ctx.fillRect(0, 0, 512, 132);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 50px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('TECNÓPOXI', 256, 48);
+
+    drawRoundedRectCanvas(ctx, 118, 82, 276, 36, 8);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.fillStyle = '#0b2545';
+    ctx.font = '800 21px sans-serif';
+    ctx.fillText('SISTEMA EPÓXI · 2:1', 256, 101);
+
+    // Bloco central azul (Comp. A) ou branco com moldura azul (Comp. B)
+    ctx.fillStyle = isResinA ? '#1d4ed8' : '#eff6ff';
+    ctx.fillRect(0, 132, 512, 182);
+
+    ctx.fillStyle = isResinA ? '#0b2545' : '#1d4ed8';
+    ctx.fillRect(0, 274, 512, 40);
+
+    ctx.fillStyle = isResinA ? '#ffffff' : '#0b2545';
+    ctx.font = '900 52px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(isResinA ? 'RESINA EPÓXI' : 'ENDURECEDOR', 256, 186);
+
+    ctx.fillStyle = isResinA ? '#dbeafe' : '#1d4ed8';
+    ctx.font = '900 30px sans-serif';
+    ctx.fillText(isResinA ? 'COMPONENTE A' : 'COMPONENTE B · 2:1', 256, 240);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 20px sans-serif';
+    ctx.fillText(
+      isResinA ? 'Alta Transparência • Kit Profissional' : 'Agente de Cura • Proporção 2:1',
+      256,
+      295
+    );
+
+    // Área técnica inferior
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 314, 512, 120);
+
+    ctx.fillStyle = '#0b2545';
+    ctx.font = '700 20px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(isResinA ? 'PORCELANATO LÍQUIDO' : 'CATALISADOR EPOXÍDICO', 26, 344);
+    ctx.font = '900 44px monospace';
+    ctx.fillStyle = '#1d4ed8';
+    ctx.fillText(isResinA ? '12 kg' : '5 kg', 26, 388);
+    ctx.font = '700 18px sans-serif';
+    ctx.fillStyle = '#1e3a8a';
+    ctx.fillText(
+      isResinA ? '• Misturar com Comp. B (2:1)' : '• Misturar com Comp. A (2:1)',
+      26,
+      418
+    );
+
+    // Rodapé azul-marinho / azul royal
+    ctx.fillStyle = isResinA ? '#0b2545' : '#1d4ed8';
+    ctx.fillRect(0, 434, 512, 78);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 30px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(
+      isResinA ? '12 kg — COMP. A (RESINA)' : '5 kg — COMP. B (ENDURECEDOR)',
+      256,
+      474
+    );
+
+    ctx.strokeStyle = '#1d4ed8';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(4, 4, 504, 504);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = maxAniso;
+    tex.needsUpdate = true;
+    return tex;
+  });
+}
 import {
   GALLON_HARDENER_B_SCALE,
   GALLON_RESIN_A_SCALE,
@@ -3237,9 +3342,11 @@ export function createCatalystBottle3D(): THREE.Group {
   group.add(neckMesh, capMesh);
 
   // #region Cache CanvasTexture - Rotulo Galao Comp. B
-  const labelTex = getOrCreateWorkstationCanvasTexture('label:gallon_curvo:B:512x512', () =>
-    createGallonLabelTexture('B')
-  );
+  const labelTex = isTecnopoxiEditionActive()
+    ? createTecnopoxiGallonLabelTexture(false)
+    : getOrCreateWorkstationCanvasTexture('label:gallon_curvo:B:512x512', () =>
+        createGallonLabelTexture('B')
+      );
   // #endregion
   const labelMat = new THREE.MeshStandardMaterial({
     color: labelTex ? 0xffffff : 0xebe9e4,
@@ -15666,9 +15773,11 @@ export class WorkstationManager {
     this.bucketGroup.add(colorBandMesh);
 
     // #region Cache CanvasTexture - Rotulo Galao Comp. A
-    const labelTex = getOrCreateWorkstationCanvasTexture('label:gallon_curvo:A:512x512', () =>
-      createGallonLabelTexture('A')
-    );
+    const labelTex = isTecnopoxiEditionActive()
+      ? createTecnopoxiGallonLabelTexture(true)
+      : getOrCreateWorkstationCanvasTexture('label:gallon_curvo:A:512x512', () =>
+          createGallonLabelTexture('A')
+        );
     // #endregion
     const labelMat = new THREE.MeshStandardMaterial({
       color: labelTex ? 0xffffff : 0xeceae5,
@@ -16082,6 +16191,21 @@ export class WorkstationManager {
       caplessRoot.visible = false;
       const componentCode: 'A' | 'B' = targetGroup === this.catalystBottleGroup ? 'B' : 'A';
       ensureGlbCloneHasLabels(caplessRoot, componentCode);
+      if (isTecnopoxiEditionActive()) {
+        const tecnopoxiTex = createTecnopoxiGallonLabelTexture(componentCode === 'A');
+        if (tecnopoxiTex) {
+          caplessRoot.traverse((node) => {
+            const mesh = node as THREE.Mesh;
+            if (!mesh.isMesh || !mesh.name.toLowerCase().includes('label')) return;
+            const mat = mesh.material as THREE.MeshStandardMaterial | THREE.MeshBasicMaterial | undefined;
+            if (mat && 'map' in mat) {
+              mat.map = tecnopoxiTex;
+              mat.color.setHex(0xffffff);
+              mat.needsUpdate = true;
+            }
+          });
+        }
+      }
       targetGroup.add(caplessRoot);
 
       // #region Encaixe Plano e Centrado da Tampa no Bocal Real do galao_resina_sem_tampa.glb (One-Time Mount)
@@ -36575,7 +36699,9 @@ export class WorkstationManager {
     // #region Toolbox Position & Forward Rotation Sync (Facing Room Center)
     const hasCustomOverrideMesh = this.isToolboxSubtreeValidSize(tbCustomOverride, true);
     const hasGlbToolboxMesh = this.isToolboxSubtreeValidSize(this.toolboxGlbModel, true);
-    const hasCustomOrGlbToolbox = hasCustomOverrideMesh || hasGlbToolboxMesh;
+    const hasCustomOrGlbToolbox = FORCE_PROCEDURAL_TOOLBOX_CART
+      ? false
+      : hasCustomOverrideMesh || hasGlbToolboxMesh;
     this.toolboxGroup.userData.loadoutRole = 'tier_stage1_basic';
     this.toolboxGroup.userData.__hiddenByObra01Whitelist = false;
     if (repositionIndustrialToolbox && !this.isDraggingToolbox) {
@@ -39531,6 +39657,9 @@ export class WorkstationManager {
     maxAniso: number
   ): THREE.CanvasTexture | null {
     if (typeof document === 'undefined') return null;
+    if (isTecnopoxiEditionActive()) {
+      return createTecnopoxiGallonLabelTexture(isResinA, maxAniso);
+    }
     const cacheKey = `label:gallon_front_${isResinA ? 'A' : 'B'}:512x512:aniso=${maxAniso}`;
     return getOrCreateWorkstationCanvasTexture(cacheKey, () => {
       const canvas = document.createElement('canvas');
@@ -50388,7 +50517,9 @@ export class WorkstationManager {
     const extBracketsForLock = this.toolboxGroup.getObjectByName('toolbox_external_tool_brackets');
     const hasCustomOverrideMeshForLock = this.isToolboxSubtreeValidSize(tbOverrideForLock, false);
     const hasGlbToolboxMeshForLock = this.isToolboxSubtreeValidSize(this.toolboxGlbModel, false);
-    const hasCustomOrGlbToolbox = hasCustomOverrideMeshForLock || hasGlbToolboxMeshForLock;
+    const hasCustomOrGlbToolbox = FORCE_PROCEDURAL_TOOLBOX_CART
+      ? false
+      : hasCustomOverrideMeshForLock || hasGlbToolboxMeshForLock;
     const toolboxStateMismatch = !showIndustrialToolboxCart
       ? this.toolboxGroup.visible ||
         this.toolboxProceduralBodyGroup.visible ||
