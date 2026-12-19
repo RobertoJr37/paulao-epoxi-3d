@@ -11105,6 +11105,7 @@ export class WorkstationManager {
     this.tarpGroup = new THREE.Group();
     this.workbenchGroup = new THREE.Group();
     this.toolboxGroup = new THREE.Group();
+    this.toolboxGroup.userData.loadoutRole = 'tier_stage1_basic';
 
     // Pontos de ancoragem invisíveis (filhos diretos da bancada e da caixa) para IK persistente durante caminhada/Idle
     this.workbenchHandAnchorL = new THREE.Object3D();
@@ -18567,6 +18568,19 @@ export class WorkstationManager {
   // #region Pre-Allocated Zero-GC Toolbox Box3 Collider, Ancestor Visibility & Direct World Refresh
   private readonly toolboxSolidBox3 = new THREE.Box3();
   private readonly bucket2SolidBox3 = new THREE.Box3();
+
+  private hasVisibleMeshInSubtree(
+    root: THREE.Object3D | null,
+    ignoreRootVisible: boolean = false
+  ): boolean {
+    if (!root || (!ignoreRootVisible && !root.visible)) return false;
+    if ((root as THREE.Mesh).isMesh) return true;
+    const children = root.children;
+    for (let i = 0; i < children.length; i++) {
+      if (this.hasVisibleMeshInSubtree(children[i], false)) return true;
+    }
+    return false;
+  }
 
   private isToolboxVisibleInAncestorChain(): boolean {
     if (!this.toolboxGroup || !this.container.visible) return false;
@@ -36500,7 +36514,15 @@ export class WorkstationManager {
     }
 
     // #region Toolbox Position & Forward Rotation Sync (Facing Room Center)
-    const hasCustomOrGlbToolbox = Boolean(tbCustomOverride || this.toolboxGlbModel);
+    const hasCustomOverrideMesh = Boolean(
+      tbCustomOverride && this.hasVisibleMeshInSubtree(tbCustomOverride, true)
+    );
+    const hasGlbToolboxMesh = Boolean(
+      this.toolboxGlbModel && this.hasVisibleMeshInSubtree(this.toolboxGlbModel, true)
+    );
+    const hasCustomOrGlbToolbox = hasCustomOverrideMesh || hasGlbToolboxMesh;
+    this.toolboxGroup.userData.loadoutRole = 'tier_stage1_basic';
+    this.toolboxGroup.userData.__hiddenByObra01Whitelist = false;
     if (repositionIndustrialToolbox && !this.isDraggingToolbox) {
       const targetToolboxYaw = this.getProfileToolboxTargetYawY();
       const targetToolboxX = this.getProfileToolboxTargetLocalX();
@@ -36563,13 +36585,13 @@ export class WorkstationManager {
       this.toolboxSocketLeftSpiritLevel.visible = true;
       this.toolboxSocketRightRodoDentado.visible = true;
       this.toolboxSocketRightRodoNivelador.visible = true;
-      if (tbCustomOverride) {
+      if (hasCustomOverrideMesh && tbCustomOverride) {
         if (!tbCustomOverride.visible) {
           tbCustomOverride.visible = true;
           changed = true;
         }
         this.toolboxGlbAnchor.visible = false;
-      } else if (this.toolboxGlbModel) {
+      } else if (hasGlbToolboxMesh && this.toolboxGlbModel) {
         if (!this.toolboxGlbAnchor.visible) {
           this.toolboxGlbAnchor.visible = true;
           changed = true;
@@ -36981,6 +37003,15 @@ export class WorkstationManager {
       }
       if (this.syncUnifiedIndustrialTrashDrumForActiveProfile()) {
         visibilityMutated = true;
+      }
+      if (this.toolboxGroup && this.isIndustrialToolboxCartAllowed()) {
+        this.toolboxGroup.userData.loadoutRole = 'tier_stage1_basic';
+        this.toolboxGroup.userData.__hiddenByObra01Whitelist = false;
+        delete this.toolboxGroup.userData.__preWhitelistVisible;
+        if (!this.toolboxGroup.visible) {
+          this.toolboxGroup.visible = true;
+          visibilityMutated = true;
+        }
       }
       // #region Sync Toolbox Box3 After Exiting Obra 01 Whitelist (Zero-GC)
       this.refreshToolboxSolidBox3();
@@ -50242,7 +50273,13 @@ export class WorkstationManager {
     }
     const tbOverrideForLock = this.toolboxGroup.getObjectByName('custom_glb_override_anchor');
     const extBracketsForLock = this.toolboxGroup.getObjectByName('toolbox_external_tool_brackets');
-    const hasCustomOrGlbToolbox = Boolean(tbOverrideForLock || this.toolboxGlbModel);
+    const hasCustomOverrideMeshForLock = Boolean(
+      tbOverrideForLock && this.hasVisibleMeshInSubtree(tbOverrideForLock, true)
+    );
+    const hasGlbToolboxMeshForLock = Boolean(
+      this.toolboxGlbModel && this.hasVisibleMeshInSubtree(this.toolboxGlbModel, true)
+    );
+    const hasCustomOrGlbToolbox = hasCustomOverrideMeshForLock || hasGlbToolboxMeshForLock;
     const toolboxStateMismatch = !showIndustrialToolboxCart
       ? this.toolboxGroup.visible ||
         this.toolboxProceduralBodyGroup.visible ||
@@ -50261,15 +50298,14 @@ export class WorkstationManager {
         (hasCustomOrGlbToolbox &&
           (Boolean(this.toolboxCartHitBox && !this.toolboxCartHitBox.visible) ||
             Boolean(this.starterToolboxHitBox && this.starterToolboxHitBox.visible) ||
-            (tbOverrideForLock
+            (hasCustomOverrideMeshForLock && tbOverrideForLock
               ? !tbOverrideForLock.visible
-              : Boolean(this.toolboxGlbModel && !this.toolboxGlbAnchor.visible)))) ||
+              : Boolean(hasGlbToolboxMeshForLock && !this.toolboxGlbAnchor.visible)))) ||
         (!hasCustomOrGlbToolbox &&
           (Boolean(this.starterToolboxHitBox && !this.starterToolboxHitBox.visible) ||
             Boolean(this.toolboxCartHitBox && this.toolboxCartHitBox.visible) ||
             this.toolboxGlbAnchor.visible ||
-            this.toolboxDrawersRoot.visible ||
-            Boolean(tbOverrideForLock?.visible)));
+            this.toolboxDrawersRoot.visible));
     if (toolboxStateMismatch) {
       this.syncToolboxCartCampaignVisibility(false);
     }
