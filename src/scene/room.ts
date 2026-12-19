@@ -14529,15 +14529,15 @@ export function buildRoom(
     clearcoatRoughness: 0.04,
     depthWrite: false,
     polygonOffset: true,
-    polygonOffsetFactor: -4,
-    polygonOffsetUnits: -4,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
   });
   const primerRollerSealFloorMesh = new THREE.Mesh(primerSealGeo, primerSealMat);
   primerRollerSealFloorMesh.name = 'primer_roller_seal_floor_mesh';
   primerRollerSealFloorMesh.visible = false;
   primerRollerSealFloorMesh.castShadow = false;
   primerRollerSealFloorMesh.receiveShadow = true;
-  primerRollerSealFloorMesh.renderOrder = 6;
+  primerRollerSealFloorMesh.renderOrder = 1;
   primerRollerSealFloorMesh.raycast = unifiedTapeNoopRaycast;
   rootGroup.add(primerRollerSealFloorMesh);
 
@@ -14570,7 +14570,7 @@ export function buildRoom(
       primerRollerSealFloorMesh.scale.set(roomW, 1, roomD);
       primerRollerSealFloorMesh.position.set(
         0,
-        floorY + (currentFloorState === 'RESINA_APLICADA' ? 0.0012 : 0.0032),
+        floorY + 0.0012,
         0
       );
     }
@@ -14775,10 +14775,8 @@ export function buildRoom(
       mode === 'pour' ? newlyPoured > 0 : newlyCovered > 0 || spreadFromPuddle > 0;
 
     if (shouldRedraw) {
-      primerRollerSealFloorMesh.position.y = Math.max(
-        primerRollerSealFloorMesh.position.y,
-        (getFloorHeightAt ? getFloorHeightAt(wx, wz) : 0) + 0.008
-      );
+      primerRollerSealFloorMesh.position.y =
+        (getFloorHeightAt ? getFloorHeightAt(wx, wz) : 0) + 0.0012;
       primerRollerSealFloorMesh.visible = true;
       if (mode === 'roll' && pct >= 93.0) {
         primerCoverageGrid.fill(1);
@@ -14810,10 +14808,8 @@ export function buildRoom(
       ceramicPrimerProgress01 = pct / 100;
       wetFloorShaderUniforms.uPrimerProgress.value = ceramicPrimerProgress01;
     } else if (primerCoveredCellCount > 0 || pct > 0) {
-      primerRollerSealFloorMesh.position.y = Math.max(
-        primerRollerSealFloorMesh.position.y,
-        (getFloorHeightAt ? getFloorHeightAt(wx, wz) : 0) + 0.008
-      );
+      primerRollerSealFloorMesh.position.y =
+        (getFloorHeightAt ? getFloorHeightAt(wx, wz) : 0) + 0.0012;
       primerRollerSealFloorMesh.visible = true;
       primerSealTexture.needsUpdate = true;
     }
@@ -14833,10 +14829,8 @@ export function buildRoom(
 
     if (progress01 > 0.01) {
       primerRollerSealFloorMesh.visible = true;
-      primerRollerSealFloorMesh.position.y = Math.max(
-        primerRollerSealFloorMesh.position.y,
-        (getFloorHeightAt ? getFloorHeightAt(0, 0) : 0) + 0.008
-      );
+      primerRollerSealFloorMesh.position.y =
+        (getFloorHeightAt ? getFloorHeightAt(0, 0) : 0) + 0.0012;
       primerSealTexture.needsUpdate = true;
     }
 
@@ -14852,15 +14846,13 @@ export function buildRoom(
       primerCoveredCellCount = PRIMER_GRID_TOTAL;
       fillPrimerCanvasUniformAmber();
       primerSealTexture.needsUpdate = true;
-      primerRollerSealFloorMesh.position.y =
-        primerCachedFloorY + (currentFloorState === 'RESINA_APLICADA' ? 0.0012 : 0.0032);
+      primerRollerSealFloorMesh.position.y = primerCachedFloorY + 0.0012;
       primerRollerSealFloorMesh.visible = true;
       ceramicPrimerProgress01 = 1;
     } else {
       ceramicPrimerProgress01 = normalized01;
       if (primerCoveredCellCount > 0) {
-        primerRollerSealFloorMesh.position.y =
-          primerCachedFloorY + (currentFloorState === 'RESINA_APLICADA' ? 0.0012 : 0.0032);
+        primerRollerSealFloorMesh.position.y = primerCachedFloorY + 0.0012;
         primerRollerSealFloorMesh.visible = true;
       }
     }

@@ -8700,67 +8700,126 @@ export function initSceneEngine(
     }
   });
 
+  const applyResinPigmentToFloorMaterial = (
+    mat: THREE.MeshPhysicalMaterial,
+    colorHex: number,
+    mode: 'crystal' | 'dye' | 'solid' | 'metallic',
+    isSpreadSheet: boolean,
+    defectRoughness = 0.032
+  ) => {
+    mat.color.setHex(colorHex);
+    mat.color.getHSL(scratchFloorMirrorHsl);
+    const isDarkPig = scratchFloorMirrorHsl.l < 0.22;
+    if (isSpreadSheet) {
+      mat.emissive.setHex(colorHex);
+    }
+
+    if (mode === 'dye') {
+      // Corante líquido/translúcido: PBR vítreo real com tintura volumétrica em color + attenuationColor
+      mat.transmission = 0.72;
+      mat.transparent = false;
+      mat.opacity = 1.0;
+      mat.roughness = 0.03;
+      mat.ior = 1.50;
+      mat.clearcoat = 1.0;
+      mat.clearcoatRoughness = 0.02;
+      mat.metalness = 0.0;
+      mat.attenuationColor.setHex(colorHex);
+      mat.attenuationDistance = 0.24;
+      mat.thickness = 0.14;
+      if (isSpreadSheet) {
+        mat.emissiveIntensity = 0.015;
+        mat.envMapIntensity = RESIN_PBR_CONSTANTS.envMapIntensity;
+      } else {
+        mat.map = null;
+        mat.envMapIntensity = 1.65;
+      }
+    } else if (mode === 'crystal') {
+      mat.transmission = 0.0;
+      mat.attenuationColor.setHex(0xffffff);
+      mat.attenuationDistance = Infinity;
+      mat.thickness = isSpreadSheet ? 0.008 : 0.0;
+      mat.transparent = true;
+      mat.opacity = isSpreadSheet ? 0.56 : 0.62;
+      mat.metalness = 0.0;
+      mat.roughness = 0.03;
+      mat.ior = 1.50;
+      mat.clearcoat = 1.0;
+      mat.clearcoatRoughness = isSpreadSheet ? 0.02 : 0.025;
+      if (isSpreadSheet) {
+        mat.emissiveIntensity = 0.035;
+        mat.envMapIntensity = RESIN_PBR_CONSTANTS.envMapIntensity;
+      } else {
+        mat.map = (mat.userData.defaultAfterMap as THREE.Texture | null) ?? mat.map;
+        mat.envMapIntensity = 1.45;
+      }
+    } else if (mode === 'metallic') {
+      mat.transmission = 0.0;
+      mat.attenuationColor.setHex(0xffffff);
+      mat.attenuationDistance = Infinity;
+      mat.thickness = isSpreadSheet ? 0.008 : 0.0;
+      mat.transparent = isSpreadSheet;
+      mat.opacity = 1.0;
+      mat.metalness = isSpreadSheet ? 0.42 : 0.38;
+      mat.roughness = isSpreadSheet ? 0.065 : Math.max(0.032, defectRoughness);
+      mat.clearcoat = 1.0;
+      mat.clearcoatRoughness = isSpreadSheet ? 0.03 : 0.025;
+      if (isSpreadSheet) {
+        mat.emissiveIntensity = 0.05;
+        mat.envMapIntensity = RESIN_PBR_CONSTANTS.envMapIntensity * 1.1;
+      } else {
+        mat.map = null;
+        mat.envMapIntensity = 2.1;
+      }
+    } else {
+      // Pigmento sólido/opaco: cobertura opaca (transmission: 0.0) com a cor exata escolhida
+      mat.transmission = 0.0;
+      mat.attenuationColor.setHex(0xffffff);
+      mat.attenuationDistance = Infinity;
+      mat.thickness = isSpreadSheet ? 0.008 : 0.0;
+      mat.transparent = isSpreadSheet;
+      mat.opacity = 1.0;
+      mat.metalness = 0.0;
+      mat.roughness = isSpreadSheet
+        ? RESIN_PBR_CONSTANTS.roughness
+        : Math.max(0.032, defectRoughness);
+      mat.clearcoat = RESIN_PBR_CONSTANTS.clearcoat;
+      mat.clearcoatRoughness = isSpreadSheet ? RESIN_PBR_CONSTANTS.clearcoatRoughness : 0.025;
+      if (isSpreadSheet) {
+        mat.emissiveIntensity = isDarkPig ? 0.0 : 0.02;
+        mat.envMapIntensity = isDarkPig
+          ? 0.28
+          : RESIN_PBR_CONSTANTS.envMapIntensity * 0.78;
+      } else {
+        mat.map = null;
+        mat.envMapIntensity = isDarkPig ? 0.34 : 1.45;
+      }
+    }
+    mat.needsUpdate = true;
+  };
+
   workstation.setOnPigmentSelected((pigment) => {
     activeResinFinishColorHex = new THREE.Color(pigment.colorHex).getHex();
     activeResinFinishMode = pigment.mode;
-    const hslPig = { h: 0, s: 0, l: 0 };
-    stage3SpreadMat.color.setHex(activeResinFinishColorHex);
-    stage3SpreadMat.color.getHSL(hslPig);
-    stage3SpreadMat.emissive.setHex(activeResinFinishColorHex);
-    const isDarkPig = hslPig.l < 0.22;
-    stage3SpreadMat.transparent = true;
-    if (pigment.mode === 'crystal') {
-      stage3SpreadMat.opacity = 0.56;
-      stage3SpreadMat.metalness = 0.0;
-      stage3SpreadMat.roughness = 0.03;
-      stage3SpreadMat.clearcoat = 1.0;
-      stage3SpreadMat.clearcoatRoughness = 0.02;
-      stage3SpreadMat.emissiveIntensity = 0.035;
-      stage3SpreadMat.envMapIntensity = RESIN_PBR_CONSTANTS.envMapIntensity;
-    } else if (pigment.mode === 'metallic') {
-      stage3SpreadMat.opacity = 1.0;
-      stage3SpreadMat.metalness = 0.42;
-      stage3SpreadMat.roughness = 0.065;
-      stage3SpreadMat.clearcoat = 1.0;
-      stage3SpreadMat.clearcoatRoughness = 0.03;
-      stage3SpreadMat.emissiveIntensity = 0.05;
-      stage3SpreadMat.envMapIntensity = RESIN_PBR_CONSTANTS.envMapIntensity * 1.1;
-    } else {
-      stage3SpreadMat.opacity = 1.0;
-      stage3SpreadMat.metalness = 0.0;
-      stage3SpreadMat.roughness = RESIN_PBR_CONSTANTS.roughness;
-      stage3SpreadMat.clearcoat = RESIN_PBR_CONSTANTS.clearcoat;
-      stage3SpreadMat.clearcoatRoughness = RESIN_PBR_CONSTANTS.clearcoatRoughness;
-      stage3SpreadMat.emissiveIntensity = isDarkPig ? 0.0 : 0.02;
-      stage3SpreadMat.envMapIntensity = isDarkPig
-        ? 0.28
-        : RESIN_PBR_CONSTANTS.envMapIntensity * 0.78;
-    }
-    stage3SpreadMat.needsUpdate = true;
+    applyResinPigmentToFloorMaterial(
+      stage3SpreadMat,
+      activeResinFinishColorHex,
+      pigment.mode,
+      true
+    );
     (Object.keys(room.environments) as EnvironmentId[]).forEach((envKey) => {
       const env = room.environments[envKey];
       const mat = env.floorAfterMesh.material as THREE.MeshPhysicalMaterial;
       if (mat.map && !mat.userData.defaultAfterMap) {
         mat.userData.defaultAfterMap = mat.map;
       }
-      mat.color.set(pigment.colorHex);
-      mat.map =
-        pigment.mode === 'crystal'
-          ? ((mat.userData.defaultAfterMap as THREE.Texture | null) ?? mat.map)
-          : null;
-      mat.transparent = pigment.mode === 'crystal';
-      mat.opacity = pigment.mode === 'crystal' ? 0.62 : 1.0;
-      mat.metalness = pigment.mode === 'metallic' ? 0.38 : 0.0;
-      mat.roughness = pigment.mode === 'crystal' ? 0.03 : Math.max(0.032, currentDefectState.roughness);
-      mat.clearcoat = 1.0;
-      mat.clearcoatRoughness = 0.025;
-      mat.envMapIntensity =
-        pigment.mode === 'metallic'
-          ? 2.1
-          : isDarkPig
-            ? 0.34
-            : 1.45;
-      mat.needsUpdate = true;
+      applyResinPigmentToFloorMaterial(
+        mat,
+        activeResinFinishColorHex,
+        pigment.mode,
+        false,
+        currentDefectState.roughness
+      );
     });
   });
 
@@ -11045,7 +11104,10 @@ export function initSceneEngine(
           ? PBR_RESIN_ENVMAP_MIRROR_DARK
           : PBR_RESIN_ENVMAP_MIRROR_LIGHT;
 
-    mat.roughness = THREE.MathUtils.lerp(PBR_RESIN_ROUGHNESS_UNCURED, targetRoughness, smoothT);
+    mat.roughness =
+      activeResinFinishMode === 'dye'
+        ? THREE.MathUtils.clamp(THREE.MathUtils.lerp(0.045, 0.024 + sev * 0.025, smoothT), 0.02, 0.05)
+        : THREE.MathUtils.lerp(PBR_RESIN_ROUGHNESS_UNCURED, targetRoughness, smoothT);
     mat.clearcoat = targetClearcoat;
     mat.clearcoatRoughness = THREE.MathUtils.lerp(
       PBR_RESIN_CLEARCOAT_ROUGHNESS_UNCURED,
@@ -12211,32 +12273,32 @@ export function initSceneEngine(
       for (let i = 0; i < bubbles.length; i++) {
         const { x: bx, y: by, r } = bubbles[i];
 
-        // Interior quase transparente branco-pérola suave
+        // Interior quase transparente com leve reflexo azulado de LED
         const innerGrad = ctx.createRadialGradient(bx - r * 0.25, by - r * 0.25, r * 0.08, bx, by, r);
-        innerGrad.addColorStop(0.0, 'rgba(255, 255, 255, 0.24)');
-        innerGrad.addColorStop(0.65, 'rgba(241, 245, 249, 0.18)');
-        innerGrad.addColorStop(0.92, 'rgba(203, 213, 225, 0.22)');
-        innerGrad.addColorStop(1.0, 'rgba(100, 116, 139, 0.28)');
+        innerGrad.addColorStop(0.0, 'rgba(255, 255, 255, 0.32)');
+        innerGrad.addColorStop(0.60, 'rgba(226, 240, 255, 0.24)');
+        innerGrad.addColorStop(0.90, 'rgba(186, 214, 245, 0.34)');
+        innerGrad.addColorStop(1.0, 'rgba(71, 85, 105, 0.44)');
         ctx.fillStyle = innerGrad;
         ctx.beginPath();
         ctx.arc(bx, by, r, 0, Math.PI * 2);
         ctx.fill();
 
-        // Anel externo bem fino azul-acinzentado translúcido (sem contorno grosso/preto)
-        ctx.strokeStyle = 'rgba(100, 116, 139, 0.34)';
-        ctx.lineWidth = Math.max(0.65, r * 0.09);
+        // Anel externo nítido de menisco (contraste realista contra a resina sem parecer bolha de sabão)
+        ctx.strokeStyle = 'rgba(71, 85, 105, 0.56)';
+        ctx.lineWidth = Math.max(0.85, r * 0.115);
         ctx.beginPath();
         ctx.arc(bx, by, r, 0, Math.PI * 2);
         ctx.stroke();
 
-        // Ponto de reflexo especular branco brilhante no quadrante superior esquerdo
-        const specX = bx - r * 0.35;
-        const specY = by - r * 0.35;
-        const specR = Math.max(1.0, r * 0.28);
+        // Ponto de reflexo especular branco-azulado de LED no topo da bolha
+        const specX = bx - r * 0.34;
+        const specY = by - r * 0.34;
+        const specR = Math.max(1.3, r * 0.34);
         const specGrad = ctx.createRadialGradient(specX, specY, 0, specX, specY, specR);
-        specGrad.addColorStop(0.0, 'rgba(255, 255, 255, 0.96)');
-        specGrad.addColorStop(0.55, 'rgba(255, 255, 255, 0.70)');
-        specGrad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+        specGrad.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+        specGrad.addColorStop(0.45, 'rgba(224, 242, 254, 0.88)');
+        specGrad.addColorStop(1.0, 'rgba(224, 242, 254, 0.0)');
         ctx.fillStyle = specGrad;
         ctx.beginPath();
         ctx.arc(specX, specY, specR, 0, Math.PI * 2);
@@ -12258,13 +12320,16 @@ export function initSceneEngine(
   const stage3BubblePosAttr = new THREE.BufferAttribute(stage3BubblePositions, 3);
   stage3BubbleGeo.setAttribute('position', stage3BubblePosAttr);
   const stage3BubbleMat = new THREE.PointsMaterial({
-    size: 0.22,
+    size: 0.30,
     map: stage3BubbleTex,
     color: 0xffffff,
     transparent: true,
-    opacity: 0.92,
+    opacity: 0.96,
     alphaTest: 0.02,
     depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -4,
+    polygonOffsetUnits: -4,
     sizeAttenuation: true,
   });
   const stage3BubblesPoints = new THREE.Points(stage3BubbleGeo, stage3BubbleMat);
@@ -12921,12 +12986,60 @@ export function initSceneEngine(
     stage3SpreadTex.needsUpdate = true;
   };
 
+  const isBubblePointWalkable = (x: number, z: number, marginM = 0.35): boolean => {
+    const customActive =
+      activeCustomRoomShell && isCustomRoomShellActiveForCurrentEnv()
+        ? activeCustomRoomShell
+        : null;
+    if (customActive) {
+      const ab = customActive.authoritativeBounds;
+      if (
+        x < ab.minX + marginM ||
+        x > ab.maxX - marginM ||
+        z < ab.minZ + marginM ||
+        z > ab.maxZ - marginM
+      ) {
+        return false;
+      }
+      const obsList = customActive.solidObstacles;
+      for (let i = 0; i < obsList.length; i++) {
+        const obs = obsList[i];
+        if (
+          x >= obs.minX - marginM &&
+          x <= obs.maxX + marginM &&
+          z >= obs.minZ - marginM &&
+          z <= obs.maxZ + marginM
+        ) {
+          return false;
+        }
+      }
+    } else if (isDonaMartaCompactLivingEnv(room.getActiveEnvironment())) {
+      const dmAb =
+        DONA_MARTA_ROOM_LAYOUT.authoritativeBounds ??
+        SHARED_CUSTOM_ROOM_AUTHORITATIVE_BOUNDS.dona_marta_sala;
+      if (
+        x < dmAb.minX + marginM ||
+        x > dmAb.maxX - marginM ||
+        z < dmAb.minZ + marginM ||
+        z > dmAb.maxZ - marginM
+      ) {
+        return false;
+      }
+    }
+    const wsPos = workstation.container.position;
+    if (Math.abs(x - wsPos.x) < 1.65 && Math.abs(z - wsPos.z) < 1.45) {
+      return false;
+    }
+    return true;
+  };
+
   const spawnStage3MicroBubbles = () => {
     computeStage3Bounds();
     const { minX, maxX, minZ, maxZ, floorY } = stage3ActiveSectorBounds;
-    const padX = Math.min(0.22, (maxX - minX) * 0.08);
-    const padZ = Math.min(0.22, (maxZ - minZ) * 0.08);
-    const wsPos = workstation.container.position;
+    const padX = Math.max(0.35, Math.min(0.45, (maxX - minX) * 0.10));
+    const padZ = Math.max(0.35, Math.min(0.45, (maxZ - minZ) * 0.10));
+    const centerFallbackX = (minX + maxX) * 0.5;
+    const centerFallbackZ = (minZ + maxZ) * 0.5;
     let seed = 48271;
     const nextRand = () => {
       seed = (seed * 16807) % 2147483647;
@@ -12934,14 +13047,23 @@ export function initSceneEngine(
     };
 
     for (let i = 0; i < STAGE3_MAX_BUBBLES; i++) {
-      let bx = minX + padX + nextRand() * Math.max(0.2, maxX - minX - padX * 2);
-      let bz = minZ + padZ + nextRand() * Math.max(0.2, maxZ - minZ - padZ * 2);
-      if (Math.hypot(bx - wsPos.x, bz - wsPos.z) < 0.75) {
-        bx = minX + padX + nextRand() * Math.max(0.2, maxX - minX - padX * 2);
-        bz = minZ + padZ + nextRand() * Math.max(0.2, maxZ - minZ - padZ * 2);
+      let bx = centerFallbackX;
+      let bz = centerFallbackZ;
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const candX = minX + padX + nextRand() * Math.max(0.2, maxX - minX - padX * 2);
+        const candZ = minZ + padZ + nextRand() * Math.max(0.2, maxZ - minZ - padZ * 2);
+        if (isBubblePointWalkable(candX, candZ, 0.35)) {
+          bx = candX;
+          bz = candZ;
+          break;
+        }
+        if (attempt === 7) {
+          bx = candX;
+          bz = candZ;
+        }
       }
       stage3BubblePositions[i * 3] = bx;
-      stage3BubblePositions[i * 3 + 1] = floorY + 0.011;
+      stage3BubblePositions[i * 3 + 1] = floorY + 0.014;
       stage3BubblePositions[i * 3 + 2] = bz;
       // ~80% bolhas aprisionadas para Rolo Fura-Bolhas, ~20% micro-bolhas finas para Soprador Térmico
       stage3BubbleStates[i] = i % 5 === 0 ? 2 : 1;
@@ -12954,8 +13076,8 @@ export function initSceneEngine(
       technicalPenaltiesMap.has('moisture_under_primer') ||
       technicalPenaltiesMap.has('grease_under_primer');
     stage3BubblePosAttr.needsUpdate = true;
-    stage3BubbleMat.opacity = Math.min(0.98, 0.85 + defectSev * 0.13);
-    stage3BubbleMat.size = 0.068 + defectSev * 0.030;
+    stage3BubbleMat.opacity = Math.min(0.98, 0.90 + defectSev * 0.08);
+    stage3BubbleMat.size = (0.068 + defectSev * 0.030) * 1.42;
     stage3BubbleMat.color.setHex(hasTrappedMoistureOrGrease ? 0xe7e2d4 : 0xffffff);
     stage3BubblesPoints.visible = true;
   };
@@ -13051,9 +13173,9 @@ export function initSceneEngine(
         let bx = THREE.MathUtils.clamp(cx + Math.cos(angle) * radius, safeMinX, safeMaxX);
         let bz = THREE.MathUtils.clamp(cz + Math.sin(angle) * radius, safeMinZ, safeMaxZ);
 
-        if (isNearWorkstation(bx, bz)) {
-          bx = bx >= wsPos.x ? Math.min(safeMaxX, wsPos.x + 1.85) : Math.max(safeMinX, wsPos.x - 1.85);
-          bz = bz >= wsPos.z ? Math.min(safeMaxZ, wsPos.z + 1.65) : Math.max(safeMinZ, wsPos.z - 1.65);
+        if (isNearWorkstation(bx, bz) || !isBubblePointWalkable(bx, bz, 0.35)) {
+          bx = THREE.MathUtils.clamp(frontPaulaoX + (nextRand() - 0.5) * 0.45, safeMinX, safeMaxX);
+          bz = THREE.MathUtils.clamp(frontPaulaoZ + (nextRand() - 0.5) * 0.45, safeMinZ, safeMaxZ);
         }
 
         stage3BubblePositions[bubbleIdx * 3] = bx;
@@ -13064,11 +13186,11 @@ export function initSceneEngine(
       }
     }
 
-    // Ajusta o anel visual do piso para acompanhar confortavelmente o raio generoso de ação (0.95m de raio / 1.90m de diâmetro)
+    // Ajusta o anel visual do piso para acompanhar confortavelmente o raio de ação (1.15m de raio / 2.30m de diâmetro)
     if (((heatGunFloorRingGeo.parameters as { width?: number })?.width ?? 0.58) < 1.0) {
-      heatGunFloorRingGeo.scale(1.90 / 0.58, 1.90 / 0.58, 1);
+      heatGunFloorRingGeo.scale(2.30 / 0.58, 2.30 / 0.58, 1);
       if (heatGunFloorRingGeo.parameters) {
-        (heatGunFloorRingGeo.parameters as { width: number }).width = 1.90;
+        (heatGunFloorRingGeo.parameters as { width: number }).width = 2.30;
       }
     }
 
@@ -13080,8 +13202,8 @@ export function initSceneEngine(
     const spawnedCount = bubbleIdx;
     heatGunInitialBubbles = spawnedCount;
     heatGunRemainingBubbles = spawnedCount;
-    stage3BubbleMat.size = 0.22;
-    stage3BubbleMat.opacity = 0.92;
+    stage3BubbleMat.size = 0.30;
+    stage3BubbleMat.opacity = 0.96;
     stage3BubbleMat.color.setHex(0xffffff);
     stage3BubbleGeo.attributes.position.needsUpdate = true;
     stage3BubblePosAttr.needsUpdate = true;
@@ -13153,11 +13275,12 @@ export function initSceneEngine(
     stage3CurrentDefectSeverity = 0;
     finalCureMirrorGloss01 = 0;
     finalCureDefectSeverity = 0;
-    stage3SpreadMat.color.setHex(activeResinFinishColorHex);
-    stage3SpreadMat.emissive.setHex(activeResinFinishColorHex);
-    stage3SpreadMat.transparent = true;
-    stage3SpreadMat.opacity = activeResinFinishMode === 'crystal' ? 0.56 : 1.0;
-    stage3SpreadMat.metalness = activeResinFinishMode === 'metallic' ? 0.42 : 0.0;
+    applyResinPigmentToFloorMaterial(
+      stage3SpreadMat,
+      activeResinFinishColorHex,
+      activeResinFinishMode,
+      true
+    );
     stage3SpreadMat.reflectivity = 1.0;
     applyProgressiveMirrorGlossToFloorMaterial(stage3SpreadMat, 0, 0);
     // #endregion
@@ -13251,15 +13374,12 @@ export function initSceneEngine(
       stage3PostHeatGlossTarget01 = 0;
       stage3PostHeatCureGloss01 = 0;
       stage3CurrentDefectSeverity = 0;
-      stage3SpreadMat.color.setHex(activeResinFinishColorHex);
-      stage3SpreadMat.color.getHSL(scratchFloorMirrorHsl);
-      stage3SpreadMat.emissive.setHex(activeResinFinishColorHex);
-      stage3SpreadMat.transparent = true;
-      stage3SpreadMat.opacity = activePigmentOnPour.mode === 'crystal' ? 0.56 : 1.0;
-      stage3SpreadMat.metalness = activePigmentOnPour.mode === 'metallic' ? 0.42 : 0.0;
-      const isDarkOnPour = scratchFloorMirrorHsl.l < 0.22;
-      stage3SpreadMat.emissiveIntensity =
-        activePigmentOnPour.mode === 'metallic' ? 0.05 : isDarkOnPour ? 0.0 : 0.02;
+      applyResinPigmentToFloorMaterial(
+        stage3SpreadMat,
+        activeResinFinishColorHex,
+        activeResinFinishMode,
+        true
+      );
       applyProgressiveMirrorGlossToFloorMaterial(stage3SpreadMat, 0, 0);
       stage3SpreadMat.needsUpdate = true;
       // #endregion
@@ -15919,7 +16039,7 @@ export function initSceneEngine(
             return true;
           }
 
-          // Pousa o galão no chão ATRÁS do corpo do Paulão (~-0.55m na direção oposta ao olhar + ~0.25m lateral, respeitando AuthoritativeRoomBounds)
+          // Pousa o galão automaticamente na borda segura próxima à bancada / área de recuo (fora do caminho imediato do rolo e respeitando AuthoritativeRoomBounds)
           const curLeftGallonId =
             (paulao.group.userData.leftEquippedItemId as string | null | undefined) ?? null;
           if (
@@ -15932,120 +16052,71 @@ export function initSceneEngine(
             primerSectorCycleState.gallonSetDownInHandHidden = true;
           }
           const sideYaw = primerRollerLockedActionYaw ?? paulao.group.rotation.y;
-          const cosYaw = Math.cos(sideYaw);
-          const sinYaw = Math.sin(sideYaw);
-          const basePx = paulao.group.position.x;
-          const basePz = paulao.group.position.z;
+          const wsPosPark = workstation.container.position;
+          const tarpPark = workstation.getProtectedTarpWorldBounds();
+          const recessPark =
+            activeCustomRoomShell && isCustomRoomShellActiveForCurrentEnv()
+              ? activeCustomRoomShell.recessBounds
+              : null;
 
-          // Candidatos escalares (Zero-GC): atrás do corpo (-0.55m) + deslocamento lateral (~0.25m)
-          clampPrimerFloorPointZeroGc(
-            basePx - sinYaw * 0.55 + cosYaw * 0.25,
-            basePz - cosYaw * 0.55 - sinYaw * 0.25,
-            0.20,
-            _primerFloorClampScratch
-          );
-          let gX = _primerFloorClampScratch.x;
-          let gZ = _primerFloorClampScratch.z;
-          let gFoundDry =
-            !room.isPrimerCoveredAtWorld(gX, gZ, 0.24) &&
-            (gX - pourLandingX) * (gX - pourLandingX) + (gZ - pourLandingZ) * (gZ - pourLandingZ) > 0.52;
-          if (!gFoundDry) {
-            clampPrimerFloorPointZeroGc(
-              basePx - sinYaw * 0.55 - cosYaw * 0.25,
-              basePz - cosYaw * 0.55 + sinYaw * 0.25,
-              0.20,
-              _primerFloorClampScratch
-            );
-            const c2X = _primerFloorClampScratch.x;
-            const c2Z = _primerFloorClampScratch.z;
+          let gX = wsPosPark.x;
+          let gZ = wsPosPark.z;
+          let gFoundSafe = false;
+          for (let candIdx = 0; candIdx < 6; candIdx++) {
+            let rawX = wsPosPark.x;
+            let rawZ = wsPosPark.z;
+            if (candIdx === 0) {
+              rawX = tarpPark.maxX + 0.28;
+              rawZ = wsPosPark.z;
+            } else if (candIdx === 1) {
+              rawX = tarpPark.minX - 0.28;
+              rawZ = wsPosPark.z;
+            } else if (candIdx === 2) {
+              rawX = wsPosPark.x;
+              rawZ = tarpPark.maxZ + 0.28;
+            } else if (candIdx === 3) {
+              rawX = wsPosPark.x;
+              rawZ = tarpPark.minZ - 0.28;
+            } else if (candIdx === 4 && recessPark) {
+              rawX = recessPark.minX + 0.30;
+              rawZ = recessPark.minZ + 0.30;
+            } else {
+              rawX = tarpPark.maxX + 0.28;
+              rawZ = tarpPark.maxZ + 0.28;
+            }
+            clampPrimerFloorPointZeroGc(rawX, rawZ, 0.25, _primerFloorClampScratch);
+            const cX = _primerFloorClampScratch.x;
+            const cZ = _primerFloorClampScratch.z;
+            if (candIdx === 0) {
+              gX = cX;
+              gZ = cZ;
+            }
+            const dxPour = cX - pourLandingX;
+            const dzPour = cZ - pourLandingZ;
+            const distPourSq = dxPour * dxPour + dzPour * dzPour;
+            const dxPaulao = cX - paulao.group.position.x;
+            const dzPaulao = cZ - paulao.group.position.z;
+            const distPaulaoSq = dxPaulao * dxPaulao + dzPaulao * dzPaulao;
             if (
-              !room.isPrimerCoveredAtWorld(c2X, c2Z, 0.24) &&
-              (c2X - pourLandingX) * (c2X - pourLandingX) + (c2Z - pourLandingZ) * (c2Z - pourLandingZ) > 0.52
+              !room.isPrimerCoveredAtWorld(cX, cZ, 0.24) &&
+              distPourSq > 0.64 &&
+              distPaulaoSq > 0.36
             ) {
-              gX = c2X;
-              gZ = c2Z;
-              gFoundDry = true;
+              gX = cX;
+              gZ = cZ;
+              gFoundSafe = true;
+              break;
             }
           }
-          if (!gFoundDry) {
+          if (!gFoundSafe) {
             clampPrimerFloorPointZeroGc(
-              basePx - sinYaw * 0.55,
-              basePz - cosYaw * 0.55,
-              0.20,
+              tarpPark.maxX + 0.28,
+              wsPosPark.z,
+              0.25,
               _primerFloorClampScratch
             );
-            const c3X = _primerFloorClampScratch.x;
-            const c3Z = _primerFloorClampScratch.z;
-            if (
-              !room.isPrimerCoveredAtWorld(c3X, c3Z, 0.24) &&
-              (c3X - pourLandingX) * (c3X - pourLandingX) + (c3Z - pourLandingZ) * (c3Z - pourLandingZ) > 0.52
-            ) {
-              gX = c3X;
-              gZ = c3Z;
-              gFoundDry = true;
-            }
-          }
-          if (!gFoundDry) {
-            clampPrimerFloorPointZeroGc(
-              basePx + cosYaw * -0.48 + sinYaw * -0.42,
-              basePz - sinYaw * -0.48 + cosYaw * -0.42,
-              0.20,
-              _primerFloorClampScratch
-            );
-            const c4X = _primerFloorClampScratch.x;
-            const c4Z = _primerFloorClampScratch.z;
-            if (
-              !room.isPrimerCoveredAtWorld(c4X, c4Z, 0.24) &&
-              (c4X - pourLandingX) * (c4X - pourLandingX) + (c4Z - pourLandingZ) * (c4Z - pourLandingZ) > 0.52
-            ) {
-              gX = c4X;
-              gZ = c4Z;
-              gFoundDry = true;
-            }
-          }
-          if (!gFoundDry) {
-            clampPrimerFloorPointZeroGc(
-              basePx + sinYaw * -0.55,
-              basePz + cosYaw * -0.55,
-              0.20,
-              _primerFloorClampScratch
-            );
-            const c5X = _primerFloorClampScratch.x;
-            const c5Z = _primerFloorClampScratch.z;
-            if (!room.isPrimerCoveredAtWorld(c5X, c5Z, 0.24)) {
-              gX = c5X;
-              gZ = c5Z;
-              gFoundDry = true;
-            }
-          }
-          if (!gFoundDry) {
-            clampPrimerFloorPointZeroGc(
-              basePx + cosYaw * 0.52,
-              basePz - sinYaw * 0.52,
-              0.20,
-              _primerFloorClampScratch
-            );
-            const c6X = _primerFloorClampScratch.x;
-            const c6Z = _primerFloorClampScratch.z;
-            if (!room.isPrimerCoveredAtWorld(c6X, c6Z, 0.24)) {
-              gX = c6X;
-              gZ = c6Z;
-              gFoundDry = true;
-            }
-          }
-          if (!gFoundDry) {
-            clampPrimerFloorPointZeroGc(
-              basePx + cosYaw * -0.52,
-              basePz - sinYaw * -0.52,
-              0.20,
-              _primerFloorClampScratch
-            );
-            const c7X = _primerFloorClampScratch.x;
-            const c7Z = _primerFloorClampScratch.z;
-            if (!room.isPrimerCoveredAtWorld(c7X, c7Z, 0.24)) {
-              gX = c7X;
-              gZ = c7Z;
-            }
+            gX = _primerFloorClampScratch.x;
+            gZ = _primerFloorClampScratch.z;
           }
           const gY = room.getFloorHeightAt ? room.getFloorHeightAt(gX, gZ) : 0;
           primerFloorGallonAnchor.position.set(gX, gY, gZ);
@@ -27764,14 +27835,14 @@ export function initSceneEngine(
           // #endregion
 
           // Varredura generosa nos focos de microbolhas sob o cone térmico:
-          // Raio generoso de 0.95m ao redor de (hitX, hitZ) permitindo varrer cada foco inteiro em 1 passada fluida
+          // Raio efetivo de 1.15m ao redor de (hitX, hitZ) permitindo varrer cada foco inteiro em 1 passada fluida
           let poppedFine = false;
           let remainingCount = 0;
           for (let i = 0; i < STAGE3_MAX_BUBBLES; i++) {
             if (stage3BubbleStates[i] === 1) {
               const bx = stage3BubblePositions[i * 3];
               const bz = stage3BubblePositions[i * 3 + 2];
-              if (Math.hypot(hitX - bx, hitZ - bz) <= 0.95) {
+              if (Math.hypot(hitX - bx, hitZ - bz) <= 1.15) {
                 stage3BubbleStates[i] = 0;
                 stage3BubblePositions[i * 3 + 1] = -20;
                 poppedFine = true;
@@ -27797,8 +27868,11 @@ export function initSceneEngine(
             ? Math.min(1, poppedCount / heatGunInitialBubbles)
             : 0;
 
-          // Conclui 100% ao atingir >= 0.90 das bolhas estouradas ou restantes === 0 (limpando bolhas residuais para nunca travar)
-          if (bubbleProgress01 >= 0.90 || heatGunRemainingBubbles === 0) {
+          const isGaragemOficinaHeat = room.getActiveEnvironment().id === 'garage';
+          const heatGunCompletionThreshold = isGaragemOficinaHeat ? 0.75 : 0.90;
+
+          // Conclui 100% ao atingir >= threshold (0.75 na garagem_oficina / 0.90 nos demais) ou restantes === 0
+          if (bubbleProgress01 >= heatGunCompletionThreshold || heatGunRemainingBubbles === 0) {
             for (let i = 0; i < STAGE3_MAX_BUBBLES; i++) {
               if (stage3BubbleStates[i] === 1) {
                 stage3BubbleStates[i] = 0;
@@ -27813,7 +27887,8 @@ export function initSceneEngine(
           }
 
           stage3HeatGunFloat = bubbleProgress01;
-          const isFinishedNow = heatGunRemainingBubbles === 0 || bubbleProgress01 >= 0.90;
+          const isFinishedNow =
+            heatGunRemainingBubbles === 0 || bubbleProgress01 >= heatGunCompletionThreshold;
           const nextPct = isFinishedNow ? 100 : Math.min(99, Math.round(bubbleProgress01 * 100));
 
           // #region Heat Gun Progressive PBR Mirror Gloss Target
