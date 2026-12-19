@@ -142,6 +142,30 @@ export function resolveGuidedNextStep(
     const defaultTapeToolName = hasLaserMeter ? 'Trena a Laser' : 'Trena Manual';
     const recommendedTapeIds = hasLaserMeter ? ['laser_meter', 'manual_tape'] : ['manual_tape'];
     const isPostWashMeasure = activeSub === 'ceramic' && greaseTotal > 0 && isVapoWashDone;
+    const hasWetFloorPuddle = Boolean(prepState.hasWetFloorPuddle);
+
+    if (
+      isPostWashMeasure &&
+      hasWetFloorPuddle &&
+      !holdingTape &&
+      !laserArmed &&
+      !hasLengthC &&
+      !hasWidthL
+    ) {
+      const holdingVac = eq === 'aspirador';
+      return {
+        stageNumber: 1,
+        stageTitle: 'Limpeza & Medição',
+        stagePct: stage1Pct,
+        actionText:
+          '💧 Passe o Aspirador Industrial (Água e Pó) para sugar a poça da lavagem (ou equipe a Trena a Laser para seguir).',
+        toolName: 'Aspirador Industrial',
+        commandHint: holdingVac ? 'Segure Clique / X / R2' : 'Pegar Aspirador [E / X]',
+        epiHint: null,
+        recommendedToolboxItemIds: EMPTY_TOOLBOX_ITEM_IDS,
+        waypointKind: 'vacuum_or_floor',
+      };
+    }
 
     if (hasLengthC && !hasWidthL) {
       return {

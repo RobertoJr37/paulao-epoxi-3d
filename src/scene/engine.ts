@@ -13802,6 +13802,7 @@ export function initSceneEngine(
       ceramicGroutPuttyPct: Math.round(Math.max(0, Math.min(100, ceramicGroutPuttyPct))),
       puttyKitRetiredInJob,
       isCeramicDryingActive,
+      hasWetFloorPuddle: room.getFloorWetnessMaskPercentage() > 0.5,
       degreaserBottlePct: Math.round(degreaserBottlePct),
       degreaserWastedPct: Math.round(degreaserWastedPct),
       degreaserRemainingFoamPct:

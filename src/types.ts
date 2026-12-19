@@ -400,6 +400,7 @@ export interface PreparationState {
   ceramicGreaseTotalCount?: number;
   ceramicMoisturePct?: number;
   isCeramicDryingActive?: boolean;
+  hasWetFloorPuddle?: boolean;
   vapoPressureMode?: VapoPressureMode;
   vapoNozzleAngleDeg?: VapoNozzleAngle;
   vapoJetWidth01?: number;
