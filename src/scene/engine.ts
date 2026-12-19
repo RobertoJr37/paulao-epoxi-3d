@@ -29978,9 +29978,15 @@ export function initSceneEngine(
 
           const shellWithOilStain = activeCustomRoomShell as {
             setOilStainDegreasedProgress?: (progress01: number, zoneId?: string) => void;
+            group?: THREE.Group;
           } | null;
+          const setOilStainProgressFn =
+            shellWithOilStain?.setOilStainDegreasedProgress ??
+            (shellWithOilStain?.group?.userData?.setOilStainDegreasedProgress as
+              | ((progress01: number, zoneId?: string) => void)
+              | undefined);
           const canUpdateOilZone = Boolean(
-            shellWithOilStain?.setOilStainDegreasedProgress && isCustomRoomShellActiveForCurrentEnv()
+            setOilStainProgressFn && isCustomRoomShellActiveForCurrentEnv()
           );
 
           for (let gi = 0; gi < ceramicGreaseSpots.length; gi++) {
@@ -30070,12 +30076,17 @@ export function initSceneEngine(
                   gSpot.group.visible = false;
                   washedNow = true;
                   if (canUpdateOilZone && OFICINA_GARAGEM_OIL_STAIN_ZONES.length > 0) {
+                    let matchedZone = false;
                     for (let zi = 0; zi < OFICINA_GARAGEM_OIL_STAIN_ZONES.length; zi++) {
                       const zone = OFICINA_GARAGEM_OIL_STAIN_ZONES[zi];
                       const zDist = Math.hypot(spotX - zone.centerX, spotZ - zone.centerZ);
                       if (zDist <= Math.max(zone.radiusX, zone.radiusZ) + 0.45) {
-                        shellWithOilStain?.setOilStainDegreasedProgress?.(1, zone.id);
+                        setOilStainProgressFn?.(1, zone.id);
+                        matchedZone = true;
                       }
+                    }
+                    if (!matchedZone && gi < OFICINA_GARAGEM_OIL_STAIN_ZONES.length) {
+                      setOilStainProgressFn?.(1, OFICINA_GARAGEM_OIL_STAIN_ZONES[gi].id);
                     }
                   }
                   room.rinseDegreaserFoamAtWorld(
@@ -30121,6 +30132,9 @@ export function initSceneEngine(
 
           if (washedNow) {
             if (totalGrease > 0 && washedCount >= totalGrease) {
+              if (canUpdateOilZone) {
+                setOilStainProgressFn?.(1);
+              }
               room.clearDegreaserFoamMask();
               substrateCare = { ...substrateCare, chemical_degrease: true };
               ceramicMoisturePct = Math.min(Math.max(ceramicMoisturePct, 36), 44);
@@ -30139,6 +30153,9 @@ export function initSceneEngine(
             washedCount >= totalGrease &&
             !substrateCare.chemical_degrease
           ) {
+            if (canUpdateOilZone) {
+              setOilStainProgressFn?.(1);
+            }
             room.clearDegreaserFoamMask();
             substrateCare = { ...substrateCare, chemical_degrease: true };
             ceramicMoisturePct = Math.min(Math.max(ceramicMoisturePct, 36), 44);

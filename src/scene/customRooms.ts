@@ -11651,33 +11651,69 @@ export function buildOficinaGaragemRoomShell(options?: {
     const prog = THREE.MathUtils.clamp(oilZoneDegreasedProgress[index] ?? 0, 0, 1);
     const baseOp = oilZoneBaseOpacities[index] ?? 0.85;
     const sandingFactor = preSandingCompleted ? 0.08 : 1.0;
+    const isCleaned = prog >= 0.99;
     const stainMat = oilStainMaterials[index];
     const foamMat = oilFoamMaterials[index];
+    const stainMesh = oilStainsGroup.children[index * 2];
+    const foamMesh = oilStainsGroup.children[index * 2 + 1];
     if (stainMat) {
-      // Mancha de oleo reduz gradualmente conforme o desengraxante age (100% -> ~14% antes do lixamento, ~0% apos lixamento)
-      stainMat.opacity = baseOp * (1 - prog * 0.84) * sandingFactor;
+      // Mancha de oleo reduz gradualmente conforme o desengraxante age e zera completamente ao enxaguar/concluir
+      stainMat.opacity = isCleaned ? 0 : baseOp * (1 - prog * 0.84) * sandingFactor;
       stainMat.roughness = 0.24 + prog * 0.58;
+    }
+    if (stainMesh) {
+      stainMesh.visible = !isCleaned && (stainMat ? stainMat.opacity > 0.005 : true);
     }
     if (foamMat) {
       // Espuma emulsificante aparece no meio da aplicacao do desengraxante (pico em prog ~ 0.45) e some ao enxaguar/concluir
-      const foamArc = prog > 0.02 && prog < 0.96 && !preSandingCompleted ? Math.sin(prog * Math.PI) : 0;
-      foamMat.opacity = 0.62 * foamArc;
-      const foamMesh = oilStainsGroup.children[index * 2 + 1];
-      if (foamMesh) {
-        foamMesh.visible = foamMat.opacity > 0.015;
-      }
+      const foamArc =
+        !isCleaned && prog > 0.02 && prog < 0.96 && !preSandingCompleted
+          ? Math.sin(prog * Math.PI)
+          : 0;
+      foamMat.opacity = isCleaned ? 0 : 0.62 * foamArc;
+    }
+    if (foamMesh) {
+      foamMesh.visible = !isCleaned && (foamMat ? foamMat.opacity > 0.015 : false);
     }
   };
 
   const setOilStainDegreasedProgress = (progress01: number, zoneId?: string) => {
     const clamped = THREE.MathUtils.clamp(Number.isFinite(progress01) ? progress01 : 0, 0, 1);
+    if (!zoneId) {
+      for (let i = 0; i < OFICINA_GARAGEM_OIL_STAIN_ZONES.length; i++) {
+        oilZoneDegreasedProgress[i] = clamped;
+        syncOilStainZoneVisuals(i);
+      }
+      return;
+    }
+    let matched = false;
     for (let i = 0; i < OFICINA_GARAGEM_OIL_STAIN_ZONES.length; i++) {
-      if (!zoneId || OFICINA_GARAGEM_OIL_STAIN_ZONES[i].id === zoneId) {
+      if (OFICINA_GARAGEM_OIL_STAIN_ZONES[i].id === zoneId) {
+        oilZoneDegreasedProgress[i] = clamped;
+        syncOilStainZoneVisuals(i);
+        matched = true;
+      }
+    }
+    if (!matched) {
+      const numericIdx = Number(zoneId);
+      if (
+        Number.isInteger(numericIdx) &&
+        numericIdx >= 0 &&
+        numericIdx < OFICINA_GARAGEM_OIL_STAIN_ZONES.length
+      ) {
+        oilZoneDegreasedProgress[numericIdx] = clamped;
+        syncOilStainZoneVisuals(numericIdx);
+        matched = true;
+      }
+    }
+    if (!matched) {
+      for (let i = 0; i < OFICINA_GARAGEM_OIL_STAIN_ZONES.length; i++) {
         oilZoneDegreasedProgress[i] = clamped;
         syncOilStainZoneVisuals(i);
       }
     }
   };
+  group.userData.setOilStainDegreasedProgress = setOilStainDegreasedProgress;
 
   const setPreSandingCompleted = (completed: boolean) => {
     preSandingCompleted = Boolean(completed);
