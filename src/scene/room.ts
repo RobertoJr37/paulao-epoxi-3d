@@ -311,7 +311,11 @@ export function buildRoom(
   sunLight.target.position.set(-1.2, 0.0, 0.2);
   // 1. CORREÇÃO DE LUZ INTERNA (BOX OCCLUSION): única luz com castShadow = true por cômodo (60 FPS estável)
   sunLight.castShadow = true;
-  const shadowDim = _isSoftwareGl ? 1024 : 2048;
+  const isMobileGpu =
+    (typeof navigator !== 'undefined' &&
+      /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || '')) ||
+    (typeof window !== 'undefined' && window.innerWidth <= 920);
+  const shadowDim = isMobileGpu ? 512 : _isSoftwareGl ? 1024 : 2048;
   sunLight.shadow.mapSize.width = shadowDim;
   sunLight.shadow.mapSize.height = shadowDim;
   sunLight.shadow.camera.near = 0.5;

@@ -198,8 +198,8 @@ function detectMobileCustomRoomEnvironment(): boolean {
   const coarsePointer = Boolean(window.matchMedia?.('(pointer: coarse)')?.matches);
   const mobileUserAgent =
     typeof navigator !== 'undefined' &&
-    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
-  return coarsePointer || mobileUserAgent;
+    /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || '');
+  return coarsePointer || mobileUserAgent || window.innerWidth <= 920;
 }
 // #endregion
 
@@ -3299,7 +3299,8 @@ export function buildDonaMartaRoomShell(): DonaMartaRoomShellResult {
   sunLight.position.set(-6.05, 4.15, 0.75);
   sunLight.target.position.set(0.45, 0, WIN_CENTER_Z);
   sunLight.castShadow = true;
-  sunLight.shadow.mapSize.set(1024, 1024);
+  const isMobileGpuCustom = detectMobileCustomRoomEnvironment();
+  sunLight.shadow.mapSize.set(isMobileGpuCustom ? 512 : 1024, isMobileGpuCustom ? 512 : 1024);
   sunLight.shadow.camera.near = 0.5;
   sunLight.shadow.camera.far = 14;
   sunLight.shadow.camera.left = -3.5;
@@ -13100,7 +13101,8 @@ export function buildCoberturaDuplexRoomShell(options?: {
   );
 
   const duplexVideoOwnerToken = ++sharedDuplexBackdropVideoOwnerToken;
-  const duplexVideoEl = getOrCreateSharedDuplexBackdropVideo();
+  const skipHeavyVideoBackdrop = isMobile && isTecnopoxiEditionActive();
+  const duplexVideoEl = skipHeavyVideoBackdrop ? null : getOrCreateSharedDuplexBackdropVideo();
 
   const isDuplexVideoOwner = (): boolean =>
     !duplexVideoDisposed && duplexVideoOwnerToken === sharedDuplexBackdropVideoOwnerToken;

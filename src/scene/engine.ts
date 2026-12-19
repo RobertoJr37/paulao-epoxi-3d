@@ -1454,9 +1454,13 @@ export function initSceneEngine(
   scene.background = new THREE.Color(0xf6f4ed);
 
   // #region Sprint D3 WebGLRenderer Android Config (preserveDrawingBuffer: false)
+  const isMobileGpu =
+    (typeof navigator !== 'undefined' &&
+      /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || '')) ||
+    (typeof window !== 'undefined' && window.innerWidth <= 920);
   const renderer = new THREE.WebGLRenderer({
-    antialias: !isSoftwareGl,
-    powerPreference: 'high-performance',
+    antialias: isMobileGpu ? false : !isSoftwareGl,
+    powerPreference: isMobileGpu ? 'default' : 'high-performance',
     preserveDrawingBuffer: false,
   });
   // #endregion
@@ -1483,7 +1487,7 @@ export function initSceneEngine(
   let graphicsQuality: GraphicsQualityPreset = 'high';
   const MOBILE_DPR_HIGH = 1.5;
   const MOBILE_DPR_LOW = 1.15;
-  const MOBILE_SHADOW_MAP_MAX_DIM = 1024;
+  const MOBILE_SHADOW_MAP_MAX_DIM = isMobileGpu ? 512 : 1024;
   const MOBILE_DT_DOWNGRADE_THRESHOLD_SEC = 0.028;
   const MOBILE_DT_DOWNGRADE_HOLD_SEC = 3.0;
   const MOBILE_DT_UPGRADE_THRESHOLD_SEC = 0.020;
@@ -1493,9 +1497,32 @@ export function initSceneEngine(
   let mobileSlowAccumSec = 0;
   let mobileFastAccumSec = 0;
 
+  const stripMobilePhysicalTransmission = (mat: THREE.Material | null | undefined): void => {
+    if (!isMobileGpu || !mat) return;
+    const phys = mat as THREE.MeshPhysicalMaterial;
+    if (phys.isMeshPhysicalMaterial && phys.transmission > 0) {
+      phys.transmission = 0;
+      phys.roughness = 0.03;
+      phys.clearcoat = 1.0;
+      phys.clearcoatRoughness = 0.015;
+      phys.ior = 1.50;
+      phys.needsUpdate = true;
+    }
+  };
+
   const applyMobileShadowMapCap = (root: THREE.Object3D): void => {
-    if (!isMobile) return;
+    if (!isMobile && !isMobileGpu) return;
     root.traverse((obj) => {
+      if (isMobileGpu && (obj as THREE.Mesh).isMesh) {
+        const meshMat = (obj as THREE.Mesh).material;
+        if (Array.isArray(meshMat)) {
+          for (let i = 0; i < meshMat.length; i++) {
+            stripMobilePhysicalTransmission(meshMat[i]);
+          }
+        } else {
+          stripMobilePhysicalTransmission(meshMat);
+        }
+      }
       if ((obj as THREE.Light).isLight) {
         const light = obj as THREE.Light & { shadow?: THREE.LightShadow };
         if (light.castShadow && light.shadow) {
@@ -1523,6 +1550,9 @@ export function initSceneEngine(
   const computeTargetDpr = (): number => {
     isMobile = detectIsMobileViewport();
     const rawDpr = window.devicePixelRatio || 1;
+    if (isMobileGpu) {
+      return rawDpr > 2 ? 0.85 : Math.min(rawDpr, 1.0);
+    }
     const cappedDpr = Math.min(rawDpr, isMobile ? activeMobileDprCap : 2.0);
     if (graphicsQuality === 'low') {
       return Math.min(cappedDpr, 0.85);
@@ -1538,23 +1568,31 @@ export function initSceneEngine(
     renderer.setPixelRatio(computeTargetDpr());
     renderer.shadowMap.enabled = preset !== 'low';
     renderer.shadowMap.type =
-      preset === 'high'
-        ? isMobile
-          ? THREE.PCFShadowMap
-          : THREE.PCFSoftShadowMap
-        : THREE.BasicShadowMap;
+      isMobileGpu
+        ? THREE.BasicShadowMap
+        : preset === 'high'
+          ? isMobile
+            ? THREE.PCFShadowMap
+            : THREE.PCFSoftShadowMap
+          : THREE.BasicShadowMap;
     renderer.shadowMap.needsUpdate = true;
-    renderer.domElement.dataset.dpr = isMobile
-      ? activeMobileDprCap === MOBILE_DPR_LOW
-        ? '1,1.15'
-        : '1,1.5'
-      : '1,2';
+    renderer.domElement.dataset.dpr = isMobileGpu
+      ? String(computeTargetDpr())
+      : isMobile
+        ? activeMobileDprCap === MOBILE_DPR_LOW
+          ? '1,1.15'
+          : '1,1.5'
+        : '1,2';
     renderer.domElement.dataset.quality = preset;
     renderer.setSize(mountElement.clientWidth, mountElement.clientHeight, false);
   };
   renderer.setPixelRatio(computeTargetDpr());
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = isMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = isMobileGpu
+    ? THREE.BasicShadowMap
+    : isMobile
+      ? THREE.PCFShadowMap
+      : THREE.PCFSoftShadowMap;
   renderer.setSize(mountElement.clientWidth, mountElement.clientHeight);
   renderer.localClippingEnabled = true;
   renderer.domElement.dataset.dpr = isMobile
@@ -8717,13 +8755,13 @@ export function initSceneEngine(
     if (mode === 'dye') {
       if (isSpreadSheet) {
         // Overlay sobre piso base: PBR vítreo real com tintura volumétrica em color + attenuationColor
-        mat.transmission = 0.72;
+        mat.transmission = isMobileGpu ? 0.0 : 0.72;
         mat.transparent = false;
         mat.opacity = 1.0;
         mat.roughness = 0.03;
         mat.ior = 1.50;
         mat.clearcoat = 1.0;
-        mat.clearcoatRoughness = 0.02;
+        mat.clearcoatRoughness = isMobileGpu ? 0.015 : 0.02;
         mat.metalness = 0.0;
         mat.attenuationColor.setHex(colorHex);
         mat.attenuationDistance = 0.24;
@@ -23681,16 +23719,16 @@ export function initSceneEngine(
               mobileSlowAccumSec = 0;
               mobileFastAccumSec = 0;
               const nextDpr =
-                graphicsQuality === 'high'
-                  ? Math.min(window.devicePixelRatio || 1, activeMobileDprCap)
-                  : computeTargetDpr();
+                isMobileGpu || graphicsQuality !== 'high'
+                  ? computeTargetDpr()
+                  : Math.min(window.devicePixelRatio || 1, activeMobileDprCap);
               renderer.setPixelRatio(nextDpr);
-              renderer.domElement.dataset.dpr = '1,1.15';
+              renderer.domElement.dataset.dpr = isMobileGpu ? String(nextDpr) : '1,1.15';
             }
           }
         } else if (mobileEmaDtSec < MOBILE_DT_UPGRADE_THRESHOLD_SEC) {
           mobileSlowAccumSec = 0;
-          if (activeMobileDprCap < MOBILE_DPR_HIGH) {
+          if (!isMobileGpu && activeMobileDprCap < MOBILE_DPR_HIGH) {
             mobileFastAccumSec += dt;
             if (mobileFastAccumSec >= MOBILE_DT_UPGRADE_HOLD_SEC) {
               activeMobileDprCap = MOBILE_DPR_HIGH;
@@ -31221,15 +31259,23 @@ export function initSceneEngine(
     showroomCamera.aspect = w / h;
     showroomCamera.updateProjectionMatrix();
     renderer.setPixelRatio(computeTargetDpr());
-    if (isMobile) {
+    if (isMobile || isMobileGpu) {
       applyMobileShadowMapCap(scene);
       applyMobileShadowMapCap(showroomScene);
-      if (graphicsQuality === 'high' && renderer.shadowMap.type === THREE.PCFSoftShadowMap) {
-        renderer.shadowMap.type = THREE.PCFShadowMap;
-        renderer.shadowMap.needsUpdate = true;
+      if (isMobileGpu) {
+        if (renderer.shadowMap.type !== THREE.BasicShadowMap) {
+          renderer.shadowMap.type = THREE.BasicShadowMap;
+          renderer.shadowMap.needsUpdate = true;
+        }
+        renderer.domElement.dataset.dpr = String(computeTargetDpr());
+      } else {
+        if (graphicsQuality === 'high' && renderer.shadowMap.type === THREE.PCFSoftShadowMap) {
+          renderer.shadowMap.type = THREE.PCFShadowMap;
+          renderer.shadowMap.needsUpdate = true;
+        }
+        renderer.domElement.dataset.dpr =
+          activeMobileDprCap === MOBILE_DPR_LOW ? '1,1.15' : '1,1.5';
       }
-      renderer.domElement.dataset.dpr =
-        activeMobileDprCap === MOBILE_DPR_LOW ? '1,1.15' : '1,1.5';
     } else {
       renderer.domElement.dataset.dpr = '1,2';
     }
