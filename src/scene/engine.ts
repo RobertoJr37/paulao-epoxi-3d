@@ -17147,12 +17147,84 @@ export function initSceneEngine(
     const activeEnv = room.getActiveEnvironment();
     const px = paulao.group.position.x;
     const pz = paulao.group.position.z;
-    const yaw = paulao.group.rotation.y;
+    let yaw = paulao.group.rotation.y;
     const floorY = room.getFloorHeightAt
       ? room.getFloorHeightAt(px, pz)
       : activeEnv.areaM2 === 1
         ? 0.041
         : 0.002;
+
+    // Auto-virar o Paulão para o centro da mancha elegível dentro do raio de ação
+    let autoTargetX = 0;
+    let autoTargetZ = 0;
+    let hasAutoTarget = false;
+    let bestAutoDistSq = Infinity;
+    for (let i = 0; i < ceramicGreaseSpots.length; i++) {
+      const spot = ceramicGreaseSpots[i];
+      if (spot.degreased || spot.washed) continue;
+
+      let spotX = spot.x;
+      let spotZ = spot.z;
+      if (spot.group) {
+        spot.group.updateWorldMatrix(true, false);
+        spot.group.getWorldPosition(_degreaserSpotWorldPos);
+        spotX = _degreaserSpotWorldPos.x;
+        spotZ = _degreaserSpotWorldPos.z;
+      }
+
+      const pdx = spotX - px;
+      const pdz = spotZ - pz;
+      const pDistSq = pdx * pdx + pdz * pdz;
+      const spotHitRadius = Math.max(0.80, spot.radiusM + 0.45);
+      const hitRadiusSq = spotHitRadius * spotHitRadius;
+      const playerReach = 1.65 + spot.radiusM + 0.45;
+      const paulaoReachSq = playerReach * playerReach;
+
+      let inHitZone = spot === assistedSpot || pDistSq <= paulaoReachSq;
+      if (!inHitZone && hitPoint && Number.isFinite(hitPoint.x) && Number.isFinite(hitPoint.z)) {
+        const hdx = hitPoint.x - spotX;
+        const hdz = hitPoint.z - spotZ;
+        if (hdx * hdx + hdz * hdz <= hitRadiusSq) {
+          inHitZone = true;
+        }
+      }
+      if (!inHitZone) {
+        const ndx = nozzleOrigin.x - spotX;
+        const ndz = nozzleOrigin.z - spotZ;
+        if (ndx * ndx + ndz * ndz <= hitRadiusSq) {
+          inHitZone = true;
+        }
+      }
+
+      if (inHitZone) {
+        const scoreDistSq = spot === assistedSpot ? -1 : pDistSq;
+        if (scoreDistSq < bestAutoDistSq) {
+          bestAutoDistSq = scoreDistSq;
+          autoTargetX = spotX;
+          autoTargetZ = spotZ;
+          hasAutoTarget = true;
+        }
+      }
+    }
+
+    if (hasAutoTarget) {
+      const adx = autoTargetX - px;
+      const adz = autoTargetZ - pz;
+      if (adx * adx + adz * adz > 1e-6) {
+        yaw = Math.atan2(adx, adz);
+        paulao.group.rotation.y = yaw;
+        paulao.group.updateMatrixWorld(true);
+        const sdx = autoTargetX - nozzleOrigin.x;
+        const sdy = floorY - nozzleOrigin.y;
+        const sdz = autoTargetZ - nozzleOrigin.z;
+        const sLenSq = sdx * sdx + sdy * sdy + sdz * sdz;
+        if (sLenSq > 1e-6) {
+          const sInvLen = 1 / Math.sqrt(sLenSq);
+          sprayDir.set(sdx * sInvLen, sdy * sInvLen, sdz * sInvLen);
+        }
+      }
+    }
+
     let hasValidAimPoint = false;
     if (
       (isCrouchActive || isKneelWorkReadyOrLatch('degreaser_bottle')) &&
@@ -29900,21 +29972,51 @@ export function initSceneEngine(
           let resistedHeavyOnLow = false;
           let resistedHeavyOnMedium = false;
           let resistedMediumOnLow = false;
+          let nearestWashSpotX = 0;
+          let nearestWashSpotZ = 0;
+          let nearestWashDistSq = Infinity;
 
-          for (const gSpot of ceramicGreaseSpots) {
+          const shellWithOilStain = activeCustomRoomShell as {
+            setOilStainDegreasedProgress?: (progress01: number, zoneId?: string) => void;
+          } | null;
+          const canUpdateOilZone = Boolean(
+            shellWithOilStain?.setOilStainDegreasedProgress && isCustomRoomShellActiveForCurrentEnv()
+          );
+
+          for (let gi = 0; gi < ceramicGreaseSpots.length; gi++) {
+            const gSpot = ceramicGreaseSpots[gi];
             if (gSpot.washed) continue;
-            const dJet = Math.hypot(vapoImpactPointTmp.x - gSpot.x, vapoImpactPointTmp.z - gSpot.z);
-            const dPaulao = Math.hypot(
-              paulao.group.position.x - gSpot.x,
-              paulao.group.position.z - gSpot.z
-            );
+
+            let spotX = gSpot.x;
+            let spotZ = gSpot.z;
+            if (gSpot.group) {
+              gSpot.group.updateWorldMatrix(true, false);
+              gSpot.group.getWorldPosition(_degreaserSpotWorldPos);
+              spotX = _degreaserSpotWorldPos.x;
+              spotZ = _degreaserSpotWorldPos.z;
+            }
+
+            const dJet = Math.hypot(vapoImpactPointTmp.x - spotX, vapoImpactPointTmp.z - spotZ);
+            const pdx = spotX - paulao.group.position.x;
+            const pdz = spotZ - paulao.group.position.z;
+            const pDistSq = pdx * pdx + pdz * pdz;
+            const dPaulao = Math.sqrt(pDistSq);
+            const spotHitRadius = Math.max(0.80, gSpot.radiusM + 0.45);
             const jetReach = Math.max(
               2.4,
-              THREE.MathUtils.lerp(0.95, 1.65, w01) + gSpot.radiusM * 1.15
+              THREE.MathUtils.lerp(0.95, 1.65, w01) + gSpot.radiusM * 1.15 + 0.45,
+              spotHitRadius
             );
-            if (dJet <= jetReach || dPaulao <= 2.4) {
+            const playerReach = Math.max(2.4, 1.65 + gSpot.radiusM + 0.45);
+
+            if (dJet <= jetReach || dPaulao <= playerReach) {
               if (gSpot.degreased) {
-                const proximityBoost = dJet <= 1.25 || dPaulao <= 1.85 ? 1.55 : 1.15;
+                if (pDistSq < nearestWashDistSq) {
+                  nearestWashDistSq = pDistSq;
+                  nearestWashSpotX = spotX;
+                  nearestWashSpotZ = spotZ;
+                }
+                const proximityBoost = dJet <= 1.25 + 0.45 || dPaulao <= 1.85 + 0.45 ? 1.55 : 1.15;
                 const pressureMul = Math.max(1.1, vapoPressureScale);
 
                 gSpot.washProgress = Math.min(
@@ -29937,24 +30039,24 @@ export function initSceneEngine(
                 gMat.opacity = gSpot.baseOpacity * (1 - gSpot.emulsify01 * 0.42) * fade;
                 gSpot.foamMesh.visible = false;
                 room.rinseDegreaserFoamAtWorld(
-                  gSpot.x,
-                  gSpot.z,
+                  spotX,
+                  spotZ,
                   Math.max(0.55, gSpot.radiusM * 1.35),
                   delta * 2.8,
                   blockingList,
                   nozzleSourceXZ
                 );
                 room.paintFloorCleanlinessAtWorld(
-                  gSpot.x,
-                  gSpot.z,
+                  spotX,
+                  spotZ,
                   Math.max(0.65, gSpot.radiusM * 1.45),
                   delta * 0.72 * proximityBoost,
                   blockingList,
                   nozzleSourceXZ
                 );
                 floorDiagnosticGrid.markDegreasedOrWashedAtWorld(
-                  gSpot.x,
-                  gSpot.z,
+                  spotX,
+                  spotZ,
                   Math.max(0.85, gSpot.radiusM * 1.45)
                 );
                 syncCeramicCleanlinessUniform();
@@ -29962,19 +30064,31 @@ export function initSceneEngine(
                 if (gSpot.washProgress >= 0.995) {
                   gSpot.washProgress = 1.0;
                   gSpot.washed = true;
+                  gMat.opacity = 0;
+                  gSpot.greaseMesh.visible = false;
+                  gSpot.foamMesh.visible = false;
                   gSpot.group.visible = false;
                   washedNow = true;
+                  if (canUpdateOilZone && OFICINA_GARAGEM_OIL_STAIN_ZONES.length > 0) {
+                    for (let zi = 0; zi < OFICINA_GARAGEM_OIL_STAIN_ZONES.length; zi++) {
+                      const zone = OFICINA_GARAGEM_OIL_STAIN_ZONES[zi];
+                      const zDist = Math.hypot(spotX - zone.centerX, spotZ - zone.centerZ);
+                      if (zDist <= Math.max(zone.radiusX, zone.radiusZ) + 0.45) {
+                        shellWithOilStain?.setOilStainDegreasedProgress?.(1, zone.id);
+                      }
+                    }
+                  }
                   room.rinseDegreaserFoamAtWorld(
-                    gSpot.x,
-                    gSpot.z,
+                    spotX,
+                    spotZ,
                     Math.max(0.85, gSpot.radiusM * 1.65),
                     2.6,
                     blockingList,
                     nozzleSourceXZ
                   );
                   room.paintFloorCleanlinessAtWorld(
-                    gSpot.x,
-                    gSpot.z,
+                    spotX,
+                    spotZ,
                     Math.max(0.85, gSpot.radiusM * 1.65),
                     0.55,
                     blockingList,
@@ -29986,6 +30100,17 @@ export function initSceneEngine(
                 hitUndegreased = true;
               }
             }
+          }
+
+          if (nearestWashDistSq < Infinity && nearestWashDistSq > 1e-6) {
+            const targetYaw = Math.atan2(
+              nearestWashSpotX - paulao.group.position.x,
+              nearestWashSpotZ - paulao.group.position.z
+            );
+            let yawDiff = targetYaw - paulao.group.rotation.y;
+            while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+            while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+            paulao.group.rotation.y += yawDiff * Math.min(1, delta * 10);
           }
 
           let washedCount = 0;
