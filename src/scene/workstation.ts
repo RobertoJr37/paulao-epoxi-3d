@@ -18569,6 +18569,61 @@ export class WorkstationManager {
   private readonly toolboxSolidBox3 = new THREE.Box3();
   private readonly bucket2SolidBox3 = new THREE.Box3();
 
+  private readonly toolboxMeshCheckBox = new THREE.Box3();
+  private readonly toolboxMeshTmpBox = new THREE.Box3();
+  private readonly toolboxMeshCheckSize = new THREE.Vector3();
+
+  private expandBox3WithRealMeshes(
+    node: THREE.Object3D,
+    ignoreNodeVisible: boolean,
+    requireVisible: boolean,
+    outBox: THREE.Box3,
+    tmpBox: THREE.Box3
+  ): boolean {
+    if (requireVisible && !ignoreNodeVisible && !node.visible) return false;
+    let found = false;
+    const mesh = node as THREE.Mesh;
+    if (mesh.isMesh && mesh.geometry?.attributes?.position?.count > 0) {
+      if (!mesh.geometry.boundingBox) {
+        mesh.geometry.computeBoundingBox();
+      }
+      if (mesh.geometry.boundingBox) {
+        tmpBox.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
+        outBox.union(tmpBox);
+        found = true;
+      }
+    }
+    const children = node.children;
+    for (let i = 0; i < children.length; i++) {
+      if (this.expandBox3WithRealMeshes(children[i], false, requireVisible, outBox, tmpBox)) {
+        found = true;
+      }
+    }
+    return found;
+  }
+
+  private isToolboxSubtreeValidSize(
+    root: THREE.Object3D | null | undefined,
+    updateWorldMatrix: boolean = true
+  ): boolean {
+    if (!root || !this.hasVisibleMeshInSubtree(root, true)) return false;
+    if (updateWorldMatrix) {
+      root.updateMatrixWorld(true);
+    }
+    this.toolboxMeshCheckBox.makeEmpty();
+    const found = this.expandBox3WithRealMeshes(
+      root,
+      true,
+      true,
+      this.toolboxMeshCheckBox,
+      this.toolboxMeshTmpBox
+    );
+    if (!found || this.toolboxMeshCheckBox.isEmpty()) return false;
+    this.toolboxMeshCheckBox.getSize(this.toolboxMeshCheckSize);
+    const height = this.toolboxMeshCheckSize.y;
+    return height >= 0.25 && height <= 2.2;
+  }
+
   private hasVisibleMeshInSubtree(
     root: THREE.Object3D | null,
     ignoreRootVisible: boolean = false
@@ -36518,12 +36573,8 @@ export class WorkstationManager {
     }
 
     // #region Toolbox Position & Forward Rotation Sync (Facing Room Center)
-    const hasCustomOverrideMesh = Boolean(
-      tbCustomOverride && this.hasVisibleMeshInSubtree(tbCustomOverride, true)
-    );
-    const hasGlbToolboxMesh = Boolean(
-      this.toolboxGlbModel && this.hasVisibleMeshInSubtree(this.toolboxGlbModel, true)
-    );
+    const hasCustomOverrideMesh = this.isToolboxSubtreeValidSize(tbCustomOverride, true);
+    const hasGlbToolboxMesh = this.isToolboxSubtreeValidSize(this.toolboxGlbModel, true);
     const hasCustomOrGlbToolbox = hasCustomOverrideMesh || hasGlbToolboxMesh;
     this.toolboxGroup.userData.loadoutRole = 'tier_stage1_basic';
     this.toolboxGroup.userData.__hiddenByObra01Whitelist = false;
@@ -40973,6 +41024,8 @@ export class WorkstationManager {
     const maxAniso = Math.max(1, this.maxAnisotropy);
     // Melhoria Visual PBR via Código (Aço Pintado Realista com reflexo claro do PMREM de cada cômodo)
     model.traverse((child) => {
+      child.visible = true;
+      child.frustumCulled = false;
       const mesh = child as THREE.Mesh;
       if (!mesh.isMesh) return;
       mesh.castShadow = true;
@@ -40980,6 +41033,10 @@ export class WorkstationManager {
       const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
       for (const mat of mats) {
         if (!mat) continue;
+        mat.visible = true;
+        if (!mat.transparent) {
+          mat.opacity = 1;
+        }
         const std = mat as THREE.MeshStandardMaterial;
         if ('metalness' in std) {
           std.metalness = 0.44;
@@ -41001,11 +41058,19 @@ export class WorkstationManager {
 
     // Como o modelo já tem pivô na base (y = 0) e dimensões de 0.80m x 1.00m x 0.63m,
     // posiciona-o diretamente sobre o piso da estação de trabalho com escala realista proporcional ao Paulão.
+    this.toolboxGlbAnchor.scale.set(1, 1, 1);
+    this.toolboxGlbAnchor.position.set(0, 0, 0);
+    this.toolboxGlbAnchor.rotation.set(0, 0, 0);
+    this.toolboxGlbAnchor.updateMatrixWorld(true);
     model.scale.set(1, 1, 1);
     model.position.set(0, 0, 0);
     model.rotation.set(0, 0, 0);
     model.updateMatrixWorld(true);
-    this.toolboxMeasureBox.setFromObject(model);
+    this.toolboxMeasureBox.makeEmpty();
+    this.expandBox3WithRealMeshes(model, true, false, this.toolboxMeasureBox, this.toolboxMeshTmpBox);
+    if (this.toolboxMeasureBox.isEmpty()) {
+      this.toolboxMeasureBox.setFromObject(model);
+    }
     this.toolboxMeasureBox.getSize(this.toolboxMeasureSize);
     const rawHeight = Math.max(this.toolboxMeasureSize.y, 0.001);
     const targetHeight = 1.0;
@@ -41014,7 +41079,12 @@ export class WorkstationManager {
     model.scale.setScalar(uniformScale);
     model.updateMatrixWorld(true);
 
-    this.toolboxMeasureBox.setFromObject(model);
+    this.toolboxMeasureBox.makeEmpty();
+    this.expandBox3WithRealMeshes(model, true, false, this.toolboxMeasureBox, this.toolboxMeshTmpBox);
+    if (this.toolboxMeasureBox.isEmpty()) {
+      this.toolboxMeasureBox.setFromObject(model);
+    }
+    this.toolboxMeasureBox.getSize(this.toolboxMeasureSize);
     this.toolboxMeasureBox.getCenter(this.toolboxMeasureCenter);
     const baseYOffset =
       Math.abs(this.toolboxMeasureBox.min.y) < 0.02 ? 0 : -this.toolboxMeasureBox.min.y;
@@ -41033,6 +41103,31 @@ export class WorkstationManager {
       'toolbox',
       this.toolboxMeasureSize
     );
+    const tbCustomOverride = this.toolboxGroup.getObjectByName('custom_glb_override_anchor');
+    if (tbCustomOverride) {
+      tbCustomOverride.updateMatrixWorld(true);
+      this.toolboxMeshCheckBox.makeEmpty();
+      const hasOverrideMeshes = this.expandBox3WithRealMeshes(
+        tbCustomOverride,
+        true,
+        false,
+        this.toolboxMeshCheckBox,
+        this.toolboxMeshTmpBox
+      );
+      if (!hasOverrideMeshes || this.toolboxMeshCheckBox.isEmpty()) {
+        tbCustomOverride.visible = false;
+      } else {
+        this.toolboxMeshCheckBox.getSize(this.toolboxMeshCheckSize);
+        const maxDim = Math.max(
+          this.toolboxMeshCheckSize.x,
+          this.toolboxMeshCheckSize.y,
+          this.toolboxMeshCheckSize.z
+        );
+        if (maxDim < 0.2 || maxDim > 2.5) {
+          tbCustomOverride.visible = false;
+        }
+      }
+    }
     // #region Align GLB Toolbox Forward Rotation & Sync World Matrix After Rear-Handle Detection
     this.toolboxGroup.matrixAutoUpdate = true;
     this.syncToolboxCartCampaignVisibility(true);
@@ -50291,12 +50386,8 @@ export class WorkstationManager {
     }
     const tbOverrideForLock = this.toolboxGroup.getObjectByName('custom_glb_override_anchor');
     const extBracketsForLock = this.toolboxGroup.getObjectByName('toolbox_external_tool_brackets');
-    const hasCustomOverrideMeshForLock = Boolean(
-      tbOverrideForLock && this.hasVisibleMeshInSubtree(tbOverrideForLock, true)
-    );
-    const hasGlbToolboxMeshForLock = Boolean(
-      this.toolboxGlbModel && this.hasVisibleMeshInSubtree(this.toolboxGlbModel, true)
-    );
+    const hasCustomOverrideMeshForLock = this.isToolboxSubtreeValidSize(tbOverrideForLock, false);
+    const hasGlbToolboxMeshForLock = this.isToolboxSubtreeValidSize(this.toolboxGlbModel, false);
     const hasCustomOrGlbToolbox = hasCustomOverrideMeshForLock || hasGlbToolboxMeshForLock;
     const toolboxStateMismatch = !showIndustrialToolboxCart
       ? this.toolboxGroup.visible ||
