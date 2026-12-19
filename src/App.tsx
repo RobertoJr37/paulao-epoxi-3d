@@ -7440,12 +7440,15 @@ export function App() {
           <div
             data-testid="tecnopoxi-main-menu"
             className="fixed inset-0 z-50 flex flex-col items-center justify-between px-4 py-6 sm:py-10 bg-slate-950 text-slate-100 overflow-y-auto"
-            style={{
-              backgroundImage:
-                'radial-gradient(circle at 50% 20%, rgba(14, 165, 233, 0.18), rgba(2, 6, 23, 0.96) 65%)',
-            }}
           >
-            <div className="w-full max-w-2xl flex items-center justify-between gap-3">
+            <img
+              src="/assets/fachada_tecnopoxi.jpeg"
+              alt="Fachada Tecnopoxi"
+              className="pointer-events-none fixed inset-0 w-full h-full object-cover"
+            />
+            <div className="pointer-events-none fixed inset-0 bg-slate-950/70 backdrop-blur-[2px]" />
+
+            <div className="relative z-10 w-full max-w-2xl flex items-center justify-between gap-3">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/40 text-cyan-200 text-[11px] font-extrabold tracking-wide uppercase">
                 <span>Box de Prática Tecnopoxi · 35 m²</span>
               </div>
@@ -7471,7 +7474,14 @@ export function App() {
               </div>
             </div>
 
-            <div className="w-full max-w-2xl my-auto py-8 flex flex-col items-center text-center space-y-6">
+            <div className="relative z-10 w-full max-w-2xl my-auto py-8 flex flex-col items-center text-center space-y-6">
+              <div className="px-4 py-2 rounded-2xl bg-white/95 shadow-lg border border-white/60 inline-flex items-center justify-center">
+                <img
+                  src="/assets/logo-tecnopoxi.jpg"
+                  alt="Tecnopoxi"
+                  className="h-10 sm:h-12 w-auto object-contain"
+                />
+              </div>
               <div className="space-y-2.5">
                 <span className="inline-block px-3 py-1 rounded-md bg-amber-500/15 border border-amber-400/40 text-amber-200 text-[11px] font-bold uppercase tracking-wider">
                   {realismMode === 'guided'
@@ -7515,7 +7525,7 @@ export function App() {
               </div>
             </div>
 
-            <div className="text-[11px] text-slate-500 text-center">
+            <div className="relative z-10 text-[11px] text-slate-400 text-center">
               Edição Dedicada Treinamento Tecnopoxi · Sistema EpóxiPro 3D
             </div>
 
@@ -8791,10 +8801,19 @@ export function App() {
                     {TECNOPOXI_EDITION && (
                   <div
                     data-testid="laudo-tecnopoxi-seal"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500/15 border border-cyan-400/60 text-cyan-200 text-xs font-extrabold tracking-wide"
+                    className="flex flex-wrap items-center justify-between gap-2.5 px-3 py-2 rounded-xl bg-cyan-500/15 border border-cyan-400/60 text-cyan-200 text-xs font-extrabold tracking-wide"
                   >
-                    <span aria-hidden="true">🎓</span>
-                    <span>Treinamento Concluído — Padrão Tecnopoxi</span>
+                    <div className="inline-flex items-center gap-1.5">
+                      <span aria-hidden="true">🎓</span>
+                      <span>Treinamento Concluído — Padrão Tecnopoxi</span>
+                    </div>
+                    <div className="px-2.5 py-1 rounded-lg bg-white/95 border border-white/70 shadow-sm inline-flex items-center">
+                      <img
+                        src="/assets/logo-tecnopoxi.jpg"
+                        alt="Tecnopoxi"
+                        className="h-5 w-auto object-contain"
+                      />
+                    </div>
                   </div>
                 )}
 
@@ -9539,10 +9558,19 @@ export function App() {
                 {TECNOPOXI_EDITION && (
                   <div
                     data-testid="laudo-tecnopoxi-seal"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500/15 border border-cyan-400/60 text-cyan-200 text-xs font-extrabold tracking-wide"
+                    className="flex flex-wrap items-center justify-between gap-2.5 px-3 py-2 rounded-xl bg-cyan-500/15 border border-cyan-400/60 text-cyan-200 text-xs font-extrabold tracking-wide"
                   >
-                    <span aria-hidden="true">🎓</span>
-                    <span>Treinamento Concluído — Padrão Tecnopoxi</span>
+                    <div className="inline-flex items-center gap-1.5">
+                      <span aria-hidden="true">🎓</span>
+                      <span>Treinamento Concluído — Padrão Tecnopoxi</span>
+                    </div>
+                    <div className="px-2.5 py-1 rounded-lg bg-white/95 border border-white/70 shadow-sm inline-flex items-center">
+                      <img
+                        src="/assets/logo-tecnopoxi.jpg"
+                        alt="Tecnopoxi"
+                        className="h-5 w-auto object-contain"
+                      />
+                    </div>
                   </div>
                 )}
 
@@ -10104,8 +10132,8 @@ export function App() {
         </>
       )}
 
-      {/* #region Bottom Central Compact Hotbar Slots 1-5 + Sapato Prego (Auto-Hide on F9 Calibration) */}
-      {isQuickHotbarVisible && !isDevCalibrationOpen && (
+      {/* #region Bottom Central Compact Hotbar Slots 1-5 + Sapato Prego (Auto-Hide on F9 Calibration & Tecnopoxi Edition) */}
+      {!TECNOPOXI_EDITION && isQuickHotbarVisible && !isDevCalibrationOpen && (
         <div
           data-testid="hybrid-hotbar-container"
           data-stage-group={hotbarStageGroup}

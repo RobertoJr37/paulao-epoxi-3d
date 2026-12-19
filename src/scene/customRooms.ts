@@ -9806,20 +9806,22 @@ export function buildOficinaGaragemRoomShell(options?: {
 
     // #region Oficina Garagem - Conexao Textura Real oficina_roberto_motores.webp (Letreiro Roberto Motores)
     // Fallback metalico procedural placaMat mantido imediatamente ate a imagem carregar
-    loadSafeRoomTexture(
-      OFICINA_ROBERTO_MOTORES_TEXTURE_URL,
-      (tex) => {
-        if (group.children.length === 0 && !group.parent) {
-          tex.dispose();
-          return;
-        }
-        tex.anisotropy = 4;
-        trackTex(tex);
-        placaMat.map = tex;
-        placaMat.needsUpdate = true;
-      },
-      'oficina_roberto_motores.webp'
-    );
+    if (!isTecnopoxiEditionActive()) {
+      loadSafeRoomTexture(
+        OFICINA_ROBERTO_MOTORES_TEXTURE_URL,
+        (tex) => {
+          if (group.children.length === 0 && !group.parent) {
+            tex.dispose();
+            return;
+          }
+          tex.anisotropy = 4;
+          trackTex(tex);
+          placaMat.map = tex;
+          placaMat.needsUpdate = true;
+        },
+        'oficina_roberto_motores.webp'
+      );
+    }
     // #endregion
 
     // #region Oficina Garagem - Carregamento Textura Pneu Estrias Escura
@@ -10635,6 +10637,9 @@ export function buildOficinaGaragemRoomShell(options?: {
   placaMesh.castShadow = true;
   placaMesh.receiveShadow = true;
   placaMesh.raycast = () => {};
+  if (isTecnopoxiEditionActive()) {
+    placaMesh.visible = false;
+  }
   benchGroup.add(placaMesh);
   // #endregion
 
@@ -11197,6 +11202,58 @@ export function buildOficinaGaragemRoomShell(options?: {
       bannerMesh.rotation.y = Math.PI;
       bannerMesh.raycast = () => {};
       ogDryBayGroup.add(bannerMesh);
+
+      if (typeof Image !== 'undefined') {
+        const logoImg = new Image();
+        logoImg.onload = () => {
+          if (disposed) return;
+          bCtx.fillStyle = '#0b2545';
+          bCtx.fillRect(0, 0, 1024, 256);
+
+          bCtx.fillStyle = '#1d4ed8';
+          bCtx.fillRect(0, 0, 1024, 18);
+          bCtx.fillRect(0, 238, 1024, 18);
+
+          bCtx.strokeStyle = '#ffffff';
+          bCtx.lineWidth = 6;
+          bCtx.strokeRect(20, 26, 984, 204);
+
+          // Fundo claro para destacar as cores oficiais da marca Tecnopoxi
+          bCtx.fillStyle = '#ffffff';
+          bCtx.fillRect(48, 52, 260, 152);
+          const pad = 12;
+          const maxW = 260 - pad * 2;
+          const maxH = 152 - pad * 2;
+          const natW = logoImg.naturalWidth || logoImg.width || maxW;
+          const natH = logoImg.naturalHeight || logoImg.height || maxH;
+          const scale = Math.min(maxW / natW, maxH / natH);
+          const drawW = natW * scale;
+          const drawH = natH * scale;
+          bCtx.drawImage(
+            logoImg,
+            48 + (260 - drawW) * 0.5,
+            52 + (152 - drawH) * 0.5,
+            drawW,
+            drawH
+          );
+
+          bCtx.fillStyle = '#ffffff';
+          bCtx.textAlign = 'left';
+          bCtx.textBaseline = 'middle';
+          bCtx.font = '900 40px sans-serif';
+          bCtx.fillText('CENTRO DE TREINAMENTO', 340, 104);
+
+          bCtx.fillStyle = '#bfdbfe';
+          bCtx.font = '700 26px sans-serif';
+          bCtx.fillText('PADRÃO DE APLICAÇÃO · MÓDULO 2:1', 340, 168);
+
+          bannerTex.needsUpdate = true;
+        };
+        logoImg.onerror = () => {
+          // Mantem fallback textual Canvas 2D intacto
+        };
+        logoImg.src = '/assets/logo-tecnopoxi.jpg';
+      }
     }
   }
   // #endregion

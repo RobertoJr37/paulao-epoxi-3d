@@ -10,6 +10,7 @@ import {
   BANHEIRO_SUITE_ROOM_CONFIG,
   COZINHA_GOURMET_ROOM_CONFIG,
   OFICINA_GARAGEM_ROOM_CONFIG,
+  OFICINA_GARAGEM_OIL_STAIN_ZONES,
   COBERTURA_DUPLEX_ROOM_CONFIG,
   buildDonaMartaRoomShell,
   buildBanheiroSuiteRoomShell,
@@ -5142,6 +5143,18 @@ export function initSceneEngine(
       for (let i = 0; i < Math.min(targetGreaseCount, kitchenGreaseAnchors.length); i++) {
         greaseConfigs.push(kitchenGreaseAnchors[i]);
       }
+    } else if (isOficinaActive && OFICINA_GARAGEM_OIL_STAIN_ZONES.length > 0) {
+      for (let i = 0; i < OFICINA_GARAGEM_OIL_STAIN_ZONES.length; i++) {
+        const z = OFICINA_GARAGEM_OIL_STAIN_ZONES[i];
+        const realRadiusM = Math.max(z.radiusX, z.radiusZ);
+        greaseConfigs.push({
+          x: z.centerX,
+          z: z.centerZ,
+          sizeM: realRadiusM * 2,
+          opacity: i === 0 ? 0.88 : i === 1 ? 0.84 : 0.80,
+          dirtTier: i === 0 ? 'heavy' : i === 1 ? 'medium' : 'light',
+        });
+      }
     } else {
       for (let i = 0; i < targetGreaseCount; i++) {
         // Mistura crostas pesadas encrustadas, manchas médias e sujeira leve superficial
@@ -6729,7 +6742,7 @@ export function initSceneEngine(
     maxPlayerDistM = 2.4,
     hintWorldPt?: THREE.Vector3 | null
   ): CeramicGreaseSpot | null => {
-    if (room.getSubstrate() !== 'ceramic' || ceramicGreaseSpots.length === 0) {
+    if (ceramicGreaseSpots.length === 0) {
       return null;
     }
     const px = paulao.group.position.x;
@@ -17190,8 +17203,6 @@ export function initSceneEngine(
     let newlyDegreased = 0;
 
     if (!wasAlreadyAllDegreased) {
-      const hitRadiusSq = 0.64; // 0.80^2
-      const paulaoReachSq = 2.7225; // 1.65^2
       const dt = isHoldTick ? tickDt : 0.25;
       const fwdX = Math.sin(yaw);
       const fwdZ = Math.cos(yaw);
@@ -17213,16 +17224,25 @@ export function initSceneEngine(
           spotZ = _degreaserSpotWorldPos.z;
         }
 
+        const spotHitRadius = Math.max(0.80, spot.radiusM + 0.45);
+        const hitRadiusSq = spotHitRadius * spotHitRadius;
+        const playerReach = 1.65 + spot.radiusM + 0.45;
+        const paulaoReachSq = playerReach * playerReach;
+
         const dx = _degreaserAimPoint.x - spotX;
         const dz = _degreaserAimPoint.z - spotZ;
         const distSq = dx * dx + dz * dz;
+
+        const ndx = nozzleOrigin.x - spotX;
+        const ndz = nozzleOrigin.z - spotZ;
+        const nozzleDistSq = ndx * ndx + ndz * ndz;
 
         const pdx = spotX - px;
         const pdz = spotZ - pz;
         const pDistSq = pdx * pdx + pdz * pdz;
         let isInPlayerCone = false;
         if (pDistSq <= paulaoReachSq) {
-          if (pDistSq <= 0.25) {
+          if (pDistSq <= hitRadiusSq) {
             isInPlayerCone = true;
           } else {
             const invPDist = 1 / Math.sqrt(pDistSq);
@@ -17230,14 +17250,14 @@ export function initSceneEngine(
             const toSpotZ = pdz * invPDist;
             const dotFwd = toSpotX * fwdX + toSpotZ * fwdZ;
             const dotSpray = toSpotX * sprayHorizX + toSpotZ * sprayHorizZ;
-            if (dotFwd >= 0.35 || dotSpray >= 0.35) {
+            if (dotFwd >= 0.25 || dotSpray >= 0.25) {
               isInPlayerCone = true;
             }
           }
         }
 
         const isAssisted = assistedSpot === spot;
-        if (isAssisted || distSq <= hitRadiusSq || isInPlayerCone) {
+        if (isAssisted || distSq <= hitRadiusSq || nozzleDistSq <= hitRadiusSq || isInPlayerCone) {
           hitAnyGreaseSpot = true;
           hitUsefulSpot = true;
           spot.foamCoverage01 = Math.min(1.2, (spot.foamCoverage01 || 0) + dt * 0.9);
