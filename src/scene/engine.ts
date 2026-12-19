@@ -6046,6 +6046,16 @@ export function initSceneEngine(
 
   const getCeramicPrepBlockReason = (): string | null => {
     if (room.getSubstrate() !== 'ceramic') return null;
+    const greaseTotal = ceramicGreaseSpots.length;
+    let greaseDegreased = 0;
+    let greaseWashed = 0;
+    for (let i = 0; i < greaseTotal; i++) {
+      if (ceramicGreaseSpots[i].degreased || ceramicGreaseSpots[i].washed) greaseDegreased++;
+      if (ceramicGreaseSpots[i].washed) greaseWashed++;
+    }
+    if (greaseTotal > 0 && greaseWashed >= greaseTotal && room.getFloorWetnessMaskPercentage() > 0.5) {
+      return `💧 Passe o Aspirador Industrial (Água e Pó) para sugar a poça da lavagem (ou siga para a Trena a Laser).`;
+    }
     if (ceramicMoisturePct > 0.5) {
       return `⚠️ Piso cerâmico úmido (${Math.ceil(ceramicMoisturePct)}%)! Risco de bolhas e desplacamento da resina. Seque a base até 0% com Rodo, Aspirador, Soprador ou clique em Secar Piso!`;
     }
@@ -6064,13 +6074,6 @@ export function initSceneEngine(
       return `⚠️ Nivele com Massa Epóxi usando a Desempenadeira (${hollowLeveled}/${hollowTotal}) antes de prosseguir!`;
     }
     // #endregion
-    const greaseTotal = ceramicGreaseSpots.length;
-    let greaseDegreased = 0;
-    let greaseWashed = 0;
-    for (let i = 0; i < greaseTotal; i++) {
-      if (ceramicGreaseSpots[i].degreased || ceramicGreaseSpots[i].washed) greaseDegreased++;
-      if (ceramicGreaseSpots[i].washed) greaseWashed++;
-    }
     const foamStats = room.getDegreaserFoamCoverageStats();
     if (greaseTotal > 0 && greaseDegreased < greaseTotal && !substrateCare.chemical_degrease) {
       return `⚠️ Borrife o Desengraxante nas manchas marcadas (${greaseDegreased}/${greaseTotal})! Borrife o Desengraxante Alcalino [P]/[A] e lave com a Lavadora Vapo [P]/[A].`;
@@ -15814,10 +15817,8 @@ export function initSceneEngine(
         primerSectorCycleState.readyForNextPourOnDry = false;
         paulao.group.userData.primerKitToolMode = 'pour';
         paulao.setCrouchWorkActive?.(true);
-        // Trava deslocamento horizontal do Paulão durante o despejo
-        paulao.setKeyboardDirection(0, 0, false);
-        const pourDt = continuousDeltaSec > 0 ? continuousDeltaSec : 0.22;
-        primerPouredPct = Math.min(100, primerPouredPct + pourDt * 52);
+        const pourDt = continuousDeltaSec > 0 ? continuousDeltaSec : 0.016;
+        primerPouredPct = Math.min(100, primerPouredPct + pourDt * 135);
 
         if (primerRollerLockedActionYaw === null) {
           primerRollerLockedActionYaw =
@@ -15847,7 +15848,7 @@ export function initSceneEngine(
             : 0) + 0.005;
         primerSectorCycleState.puddleYaw = paulaoYawNow;
 
-        const applyDuration = 2.7;
+        const applyDuration = 0.75;
         primerPuttyApplyTotalDuration = applyDuration;
 
         if (primerPenaltyMsg) {
@@ -15896,7 +15897,13 @@ export function initSceneEngine(
             floorDiagnosticGrid.markPrimedAtWorld(pourLandingX, pourLandingZ, 1.05);
           }
 
-          if (primerPct >= 100) {
+          if (
+            primerPct >=
+            (getActiveCustomRoomId() === 'oficina_garagem_35m2' ||
+            room.getActiveEnvironment().id === 'garage'
+              ? 72
+              : 100)
+          ) {
             primerProgressFloat = 1;
             primerPct = 100;
             isPrimerApplied = true;
@@ -15912,7 +15919,7 @@ export function initSceneEngine(
             return true;
           }
 
-          // Pousa o galão no chão FORA da poça (atrás/lado dos pés do Paulão, validando área seca) e oculta da mão esquerda
+          // Pousa o galão no chão ATRÁS do corpo do Paulão (~-0.55m na direção oposta ao olhar + ~0.25m lateral, respeitando AuthoritativeRoomBounds)
           const curLeftGallonId =
             (paulao.group.userData.leftEquippedItemId as string | null | undefined) ?? null;
           if (
@@ -15930,10 +15937,10 @@ export function initSceneEngine(
           const basePx = paulao.group.position.x;
           const basePz = paulao.group.position.z;
 
-          // Candidatos escalares (Zero-GC) ~0.45m para a lateral/levemente recuado, sempre dentro dos limites e na área seca
+          // Candidatos escalares (Zero-GC): atrás do corpo (-0.55m) + deslocamento lateral (~0.25m)
           clampPrimerFloorPointZeroGc(
-            basePx + cosYaw * 0.45 + sinYaw * -0.22,
-            basePz - sinYaw * 0.45 + cosYaw * -0.22,
+            basePx - sinYaw * 0.55 + cosYaw * 0.25,
+            basePz - cosYaw * 0.55 - sinYaw * 0.25,
             0.20,
             _primerFloorClampScratch
           );
@@ -15944,8 +15951,8 @@ export function initSceneEngine(
             (gX - pourLandingX) * (gX - pourLandingX) + (gZ - pourLandingZ) * (gZ - pourLandingZ) > 0.52;
           if (!gFoundDry) {
             clampPrimerFloorPointZeroGc(
-              basePx + cosYaw * -0.45 + sinYaw * -0.22,
-              basePz - sinYaw * -0.45 + cosYaw * -0.22,
+              basePx - sinYaw * 0.55 - cosYaw * 0.25,
+              basePz - cosYaw * 0.55 + sinYaw * 0.25,
               0.20,
               _primerFloorClampScratch
             );
@@ -15962,8 +15969,8 @@ export function initSceneEngine(
           }
           if (!gFoundDry) {
             clampPrimerFloorPointZeroGc(
-              basePx + cosYaw * 0.48 + sinYaw * -0.42,
-              basePz - sinYaw * 0.48 + cosYaw * -0.42,
+              basePx - sinYaw * 0.55,
+              basePz - cosYaw * 0.55,
               0.20,
               _primerFloorClampScratch
             );
@@ -16132,21 +16139,23 @@ export function initSceneEngine(
           paulao.setApplyingPuttyActive?.(false, null);
         }
 
-        // Se a carga da poça zerou, para de pintar novas células e NÃO reinicia despejo durante o hold
+        // Se a carga da poça zerou, recolhe automaticamente o galão para a mão e libera novo despejo
         if (primerSectorCycleState.puddleCharge <= 0 && primerPct < 100) {
-          primerSectorCycleState.puddleCharge = 0;
-          primerSectorCycleState.sectorSpread01 = 1;
-          if (
-            pourPuddleMesh &&
-            !(primerSectorCycleState.phase === 'spread' && primerSectorCycleState.puddleCharge > 0.02)
-          ) {
+          if (pourPuddleMesh) {
             pourPuddleMesh.visible = false;
           }
+          resetPrimerSectorCycleState(true);
+          isPrimerPouredOnFloor = false;
+          primerPouredPct = 0;
+          primerFloorGallonAnchor.visible = false;
+          paulao.group.userData.primerKitToolMode = 'pour';
+          emitPreparationState();
+          syncProximityActionPrompt();
           const nowEmptyMs = performance.now();
-          if (nowEmptyMs - lastPrimerPuddleEmptyWarnAtMs >= 2500) {
+          if (nowEmptyMs - lastPrimerPuddleEmptyWarnAtMs >= 2000) {
             lastPrimerPuddleEmptyWarnAtMs = nowEmptyMs;
             onNotify(
-              '🧴 Primer da poça esgotado — pegue o galão ([X]/[E]) e segure [R2] / Clique em uma área seca.'
+              '🧴 Poça concluída — caminhe para uma área seca e dê 1 toque em [R2]/Clique para despejar mais Primer.'
             );
           }
           return true;
@@ -16185,7 +16194,7 @@ export function initSceneEngine(
           0.56,
           'pour'
         );
-        const paintRes = room.paintPrimerAtWorld(rollTipX, rollTipZ, 0.58, 'roll');
+        const paintRes = room.paintPrimerAtWorld(rollTipX, rollTipZ, 0.78, 'roll');
         const combinedPct = Math.max(paintResPuddle.pct, paintRes.pct);
         const combinedNewly = paintResPuddle.newlyCovered + paintRes.newlyCovered;
         const deltaPct = Math.max(0, combinedPct - prevExactPct);
@@ -16197,15 +16206,15 @@ export function initSceneEngine(
             primerSectorCycleState.puddleZ,
             1.05
           );
-          floorDiagnosticGrid.markPrimedAtWorld(rollTipX, rollTipZ, 1.25);
+          floorDiagnosticGrid.markPrimedAtWorld(rollTipX, rollTipZ, 1.35);
         }
 
-        // Consome puddleCharge (1.0 -> 0.0) proporcional à área nova pintada + deslocamento suave do rolo
+        // Consome puddleCharge (1.0 -> 0.0) com rendimento ampliado (~2.5x–3x por despejo; 2–3 despejos em 35m²)
         const envAreaM2 = Math.max(6, room.getActiveEnvironment().areaM2 || 14);
-        const targetSpreadM2 = THREE.MathUtils.clamp(envAreaM2 * 0.20, 2.2, 3.2);
+        const targetSpreadM2 = THREE.MathUtils.clamp(envAreaM2 * 0.42, 4.5, 11.5);
         const newlyCoveredAreaM2 = (deltaPct / 100) * envAreaM2;
         const areaDrain = newlyCoveredAreaM2 > 0 ? newlyCoveredAreaM2 / targetSpreadM2 : 0;
-        const moveDrain = rollMoveDist > 0.002 ? Math.min(0.015, rollMoveDist * 0.018) : 0;
+        const moveDrain = rollMoveDist > 0.002 ? Math.min(0.006, rollMoveDist * 0.006) : 0;
         primerSectorCycleState.puddleCharge = Math.max(
           0,
           primerSectorCycleState.puddleCharge - areaDrain - moveDrain
@@ -16250,7 +16259,12 @@ export function initSceneEngine(
           onNotify(primerPenaltyMsg);
         }
 
-        if (primerPct >= 100) {
+        const primerThresholdPct =
+          getActiveCustomRoomId() === 'oficina_garagem_35m2' ||
+          room.getActiveEnvironment().id === 'garage'
+            ? 72
+            : 100;
+        if (primerPct >= primerThresholdPct) {
           primerProgressFloat = 1;
           primerPct = 100;
           isPrimerApplied = true;
@@ -16264,13 +16278,23 @@ export function initSceneEngine(
             `✅ ${coatLabel} concluído (100%)! Aderência da base: ${report.adhesionIndex}%. Etapa 4 (Mistura 2:1) liberada!`
           );
         } else if (primerSectorCycleState.puddleCharge <= 0) {
-          // Poça esgotou durante a rolagem: não reinicia despejo automaticamente enquanto botão estiver pressionado
+          // Poça esgotou durante a rolagem: recolhe automaticamente o galão para a mão e avisa
+          if (pourPuddleMesh) {
+            pourPuddleMesh.visible = false;
+          }
+          resetPrimerSectorCycleState(true);
+          isPrimerPouredOnFloor = false;
+          primerPouredPct = 0;
+          primerFloorGallonAnchor.visible = false;
+          paulao.group.userData.primerKitToolMode = 'pour';
           emitPreparationState();
           syncProximityActionPrompt();
           const nowEmptyMs = performance.now();
-          if (nowEmptyMs - lastPrimerPuddleEmptyWarnAtMs >= 2500) {
+          if (nowEmptyMs - lastPrimerPuddleEmptyWarnAtMs >= 2000) {
             lastPrimerPuddleEmptyWarnAtMs = nowEmptyMs;
-            onNotify('🧴 Primer da poça esgotado — solte e pegue o Galão [E / Clique] para despejar em área seca.');
+            onNotify(
+              '🧴 Poça concluída — caminhe para uma área seca e dê 1 toque em [R2]/Clique para despejar mais Primer.'
+            );
           }
         } else {
           emitPreparationState();
@@ -26011,7 +26035,10 @@ export function initSceneEngine(
       !isWorkCompleted &&
       !isSimulationPaused &&
       workstation.getActiveEpoxyMiniGame() === 'none' &&
-      (isFloorToolActionHeld || isFpToolMouseHeld || isPrimerActionKeyEHeld) &&
+      (isFloorToolActionHeld ||
+        isFpToolMouseHeld ||
+        isPrimerActionKeyEHeld ||
+        primerPouredPct > 0) &&
       primerPouredPct < 100;
 
     if (isPrimerPuttyContextNow || primerSectorCycleState.phase === 'spread') {
@@ -28655,8 +28682,19 @@ export function initSceneEngine(
         fpDesempenadeiraCooldown = Math.max(0, fpDesempenadeiraCooldown - delta);
         const isPrimerStep1PHeld =
           (isGenericFpToolHeldNow || isPrimerActionKeyEHeld) && is1pPrimerKitEq;
-        if (isPrimerStep1PHeld) {
-          primerSectorCycleState.wasActionHeldLastFrame = true;
+        const isAutoPrimerPour1P =
+          is1pPrimerKitEq &&
+          !isPrimerPouredOnFloor &&
+          primerSectorCycleState.phase === 'pour' &&
+          primerPouredPct > 0 &&
+          primerPouredPct < 100 &&
+          !isPrimerApplied &&
+          !isWorkCompleted &&
+          workstation.getActiveEpoxyMiniGame() === 'none';
+        if (isPrimerStep1PHeld || isAutoPrimerPour1P) {
+          if (isPrimerStep1PHeld) {
+            primerSectorCycleState.wasActionHeldLastFrame = true;
+          }
           tryApplyPuttyWithDesempenadeira(null, delta);
         } else if (is1pTripleKitEq) {
           if (isSpatulaThrustSequenceActive) {
@@ -29183,9 +29221,18 @@ export function initSceneEngine(
       (isFloorToolActionHeld || isFpToolMouseHeld || isPrimerActionKeyEHeld) &&
       !isWorkCompleted &&
       workstation.getActiveEpoxyMiniGame() === 'none';
+    const isAutoPrimerPour3P =
+      isPrimerKitToolActiveNow &&
+      !isPrimerPouredOnFloor &&
+      primerSectorCycleState.phase === 'pour' &&
+      primerPouredPct > 0 &&
+      primerPouredPct < 100 &&
+      !isPrimerApplied &&
+      !isWorkCompleted &&
+      workstation.getActiveEpoxyMiniGame() === 'none';
 
     if (
-      isPrimerKitActionHeldNow &&
+      (isPrimerKitActionHeldNow || isAutoPrimerPour3P) &&
       !wantsGenericFirstPerson &&
       currentGameplayViewMode === 'dialogue'
     ) {
@@ -29200,7 +29247,9 @@ export function initSceneEngine(
           paulao.group.rotation.y = primerRollerLockedActionYaw;
         }
       }
-      primerSectorCycleState.wasActionHeldLastFrame = true;
+      if (isPrimerKitActionHeldNow) {
+        primerSectorCycleState.wasActionHeldLastFrame = true;
+      }
       tryApplyPuttyWithDesempenadeira(null, delta);
     } else {
       if (
