@@ -24707,9 +24707,15 @@ export function initSceneEngine(
       }
 
       // #region Sincronia Imediata 0% -> 100% pela Cobertura Real de Células (Zero-GC)
+      const maskingThresholdPct =
+        getActiveCustomRoomId() === 'oficina_garagem_35m2' ||
+        room.getActiveEnvironment().id === 'garage'
+          ? 75
+          : 90;
       const clampedPct = THREE.MathUtils.clamp(newPct, 0, 100);
       ms.progressFloat = clampedPct;
-      const nextIntPct = clampedPct >= 90 ? 100 : Math.min(99, Math.round(clampedPct));
+      const nextIntPct =
+        clampedPct >= maskingThresholdPct ? 100 : Math.min(99, Math.round(clampedPct));
       perimeterMaskingPct = nextIntPct;
 
       if (clampedPct > prevProgressFloat + 0.01) {
@@ -24720,7 +24726,7 @@ export function initSceneEngine(
         }
       }
 
-      if (perimeterMaskingPct >= 90 || nextIntPct >= 90) {
+      if (perimeterMaskingPct >= maskingThresholdPct || nextIntPct >= maskingThresholdPct) {
         onMaskingComplete(false);
       } else if (ms.lastEmittedIntPct < 0 || nextIntPct !== ms.lastEmittedIntPct) {
         ms.lastEmittedIntPct = nextIntPct;
@@ -26859,7 +26865,10 @@ export function initSceneEngine(
           (isVacuumingActive && isCleaningPointerDown) ||
           isFloorToolActionHeld ||
           isFpToolMouseHeld) &&
-        (!isFloorClean || !hasCompletedCleaningStep || hasSandingDust);
+        (!isFloorClean ||
+          !hasCompletedCleaningStep ||
+          hasSandingDust ||
+          room.getFloorWetnessMaskPercentage() > 0.5);
 
       if (wantsThirdPersonVacuumNow) {
         if (!thirdPersonVacuumSfxActive) {
@@ -26877,6 +26886,11 @@ export function initSceneEngine(
         tpVacuumTargetsScratch.push(dirtMesh, activeEnv.floorBeforeMesh, activeEnv.floorAfterMesh);
 
         for (let nIdx = 0; nIdx < tpVacuumNozzlePoints.length; nIdx++) {
+          room.vacuumWetFloorAt(
+            tpVacuumNozzlePoints[nIdx].x,
+            tpVacuumNozzlePoints[nIdx].z,
+            0.75
+          );
           mouseRaycaster.set(tpVacuumNozzlePoints[nIdx], tpVacuumDownDir);
           tpVacuumHitsScratch.length = 0;
           mouseRaycaster.intersectObjects(tpVacuumTargetsScratch, false, tpVacuumHitsScratch);
@@ -26917,6 +26931,11 @@ export function initSceneEngine(
             EXPANDED_CORNER_VACUUM_NOZZLE_RADIUS_PX
           );
           room.vacuumAtUV(cornerAdaptation.uv, cornerAdaptation.radius);
+          room.vacuumWetFloorAt(
+            tpVacuumHitsScratch[0].point.x,
+            tpVacuumHitsScratch[0].point.z,
+            0.75
+          );
           floorDiagnosticGrid.markVacuumedAtUV(
             cornerAdaptation.uv.x,
             cornerAdaptation.uv.y,
@@ -26941,7 +26960,10 @@ export function initSceneEngine(
             'CLEANING',
             CLEANING_COMPLETION_THRESHOLD_PERCENT
           );
-          if (cleanedPct >= 98 || evalRes.isComplete) {
+          if (
+            (cleanedPct >= 98 || evalRes.isComplete) &&
+            room.getFloorWetnessMaskPercentage() <= 1.0
+          ) {
             hasCompletedCleaningStep = true;
             isFloorClean = true;
             hasSandingDust = false;
@@ -26952,6 +26974,7 @@ export function initSceneEngine(
             thirdPersonVacuumSfxActive = false;
             toolSfx.pauseVacuumAudio();
             room.completeFloorCleaning();
+            room.clearAllWetFloor();
             floorDiagnosticGrid.markAllDegreasedAndVacuumed();
             if (
               room.getSubstrate() === 'ceramic' &&
@@ -28693,6 +28716,7 @@ export function initSceneEngine(
               EXPANDED_CORNER_VACUUM_NOZZLE_RADIUS_PX
             );
             room.vacuumAtUV(cornerAd.uv, cornerAd.radius);
+            room.vacuumWetFloorAt(vacHits[0].point.x, vacHits[0].point.z, 0.75);
             floorDiagnosticGrid.markVacuumedAtUV(cornerAd.uv.x, cornerAd.uv.y, 0.72);
             cleaningThrottleTimer += delta;
             if (cleaningThrottleTimer >= CLEANING_CHECK_THROTTLE_SEC) {
@@ -28721,6 +28745,7 @@ export function initSceneEngine(
                 fpVacuumSfxActive = false;
                 toolSfx.pauseVacuumAudio();
                 room.completeFloorCleaning();
+                room.clearAllWetFloor();
                 floorDiagnosticGrid.markAllDegreasedAndVacuumed();
                 if (
                   room.getSubstrate() === 'ceramic' &&
@@ -30142,7 +30167,7 @@ export function initSceneEngine(
               room.setFloorWetness(ceramicMoisturePct / 100);
               emitPreparationState();
               onNotify(
-                'Piso lavado! Enquanto a umidade seca 100%, faça a medição — primer e resina não aceitam água.'
+                "💧 Enxágue concluído! Passe o Aspirador Industrial (Água e Pó) para sugar a poça d'água antes de nivelar o piso."
               );
             } else {
               emitPreparationState();
@@ -30163,7 +30188,7 @@ export function initSceneEngine(
             room.setFloorWetness(ceramicMoisturePct / 100);
             emitPreparationState();
             onNotify(
-              'Piso lavado! Enquanto a umidade seca 100%, faça a medição — primer e resina não aceitam água.'
+              "💧 Enxágue concluído! Passe o Aspirador Industrial (Água e Pó) para sugar a poça d'água antes de nivelar o piso."
             );
           } else if (
             (resistedHeavyOnLow || resistedHeavyOnMedium) &&

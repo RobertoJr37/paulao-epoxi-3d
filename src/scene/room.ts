@@ -169,6 +169,8 @@ export interface RoomBuildResult {
     pushDirX?: number,
     pushDirZ?: number
   ) => void;
+  vacuumWetFloorAt: (worldX: number, worldZ: number, radiusM?: number) => void;
+  clearAllWetFloor: () => void;
   evaporateFloorWetness: (amount01: number) => void;
   setFloorWetnessImpact: (
     active: boolean,
@@ -15191,6 +15193,52 @@ export function buildRoom(
     }
   };
 
+  const vacuumWetFloorAt = (worldX: number, worldZ: number, radiusM = 0.75) => {
+    const activeEnv = environments[activeEnvId];
+    const floorW = activeEnv.areaM2 === 1 ? 1.0 : activeEnv.widthM;
+    const floorD = activeEnv.areaM2 === 1 ? 1.0 : activeEnv.depthM;
+    if (Math.abs(worldX) > floorW * 0.5 + 0.24 || Math.abs(worldZ) > floorD * 0.5 + 0.24) {
+      return;
+    }
+    const u = THREE.MathUtils.clamp(worldX / Math.max(0.5, floorW) + 0.5, 0, 1);
+    const v = THREE.MathUtils.clamp(0.5 - worldZ / Math.max(0.5, floorD), 0, 1);
+    const cx = u * WET_MASK_RES;
+    const cy = (1 - v) * WET_MASK_RES;
+
+    const rx = THREE.MathUtils.clamp((radiusM / Math.max(0.5, floorW)) * WET_MASK_RES, 4, 80);
+    const ry = THREE.MathUtils.clamp((radiusM / Math.max(0.5, floorD)) * WET_MASK_RES, 4, 80);
+    const minX = Math.max(0, Math.floor(cx - rx - 1));
+    const maxX = Math.min(WET_MASK_RES - 1, Math.ceil(cx + rx + 1));
+    const minY = Math.max(0, Math.floor(cy - ry - 1));
+    const maxY = Math.min(WET_MASK_RES - 1, Math.ceil(cy + ry + 1));
+
+    let changed = false;
+    for (let gy = minY; gy <= maxY; gy++) {
+      const ny = (gy - cy) / ry;
+      const row = gy * WET_MASK_RES;
+      for (let gx = minX; gx <= maxX; gx++) {
+        const nx = (gx - cx) / rx;
+        if (nx * nx + ny * ny >= 1.0) continue;
+        const idx = row + gx;
+        if (wetDepthField[idx] > 0 || wetSmoothField[idx] > 0) {
+          wetDepthField[idx] = 0;
+          wetSmoothField[idx] = 0;
+          changed = true;
+        }
+      }
+    }
+
+    if (changed) {
+      wetFieldDirty = true;
+      flushWetMaskToTexture();
+    }
+  };
+
+  const clearAllWetFloor = () => {
+    clearDynamicWetMask();
+    floorWetness01 = 0;
+  };
+
   const evaporateFloorWetness = (amount01: number) => {
     if (amount01 <= 0) return;
     wetDryFadeAccum += amount01;
@@ -16257,6 +16305,8 @@ export function buildRoom(
     setFloorWetness,
     paintFloorWetnessAtUV,
     dryFloorWetnessAtWorld,
+    vacuumWetFloorAt,
+    clearAllWetFloor,
     evaporateFloorWetness,
     setFloorWetnessImpact,
     getFloorWetnessMaskPercentage,
