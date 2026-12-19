@@ -18574,7 +18574,11 @@ export class WorkstationManager {
     ignoreRootVisible: boolean = false
   ): boolean {
     if (!root || (!ignoreRootVisible && !root.visible)) return false;
-    if ((root as THREE.Mesh).isMesh) return true;
+    const mesh = root as THREE.Mesh;
+    if (mesh.isMesh) {
+      const posAttr = mesh.geometry?.attributes?.position;
+      if (posAttr && posAttr.count > 0) return true;
+    }
     const children = root.children;
     for (let i = 0; i < children.length; i++) {
       if (this.hasVisibleMeshInSubtree(children[i], false)) return true;
@@ -36551,14 +36555,16 @@ export class WorkstationManager {
       this.toolboxGroup.visible = true;
       changed = true;
     }
-    if (this.toolboxProceduralBodyGroup.visible) {
-      this.toolboxProceduralBodyGroup.visible = false;
-      changed = true;
-    }
     if (!hasCustomOrGlbToolbox) {
-      this.toolboxProceduralBodyGroup.visible = false;
+      if (!this.toolboxProceduralBodyGroup.visible) {
+        this.toolboxProceduralBodyGroup.visible = true;
+        changed = true;
+      }
       this.toolboxGlbAnchor.visible = false;
-      this.toolboxDrawersRoot.visible = false;
+      if (!this.toolboxDrawersRoot.visible) {
+        this.toolboxDrawersRoot.visible = true;
+        changed = true;
+      }
       if (tbCustomOverride) tbCustomOverride.visible = false;
       if (extBrackets) extBrackets.visible = true;
       this.toolboxSocketLeftRolo.visible = true;
@@ -36566,12 +36572,12 @@ export class WorkstationManager {
       this.toolboxSocketLeftSpiritLevel.visible = true;
       this.toolboxSocketRightRodoDentado.visible = true;
       this.toolboxSocketRightRodoNivelador.visible = true;
-      if (!this.starterToolboxGroup.visible) {
-        this.starterToolboxGroup.visible = true;
+      if (this.starterToolboxGroup.visible) {
+        this.starterToolboxGroup.visible = false;
         changed = true;
       }
-      if (this.toolboxCartHitBox) this.toolboxCartHitBox.visible = false;
-      if (this.starterToolboxHitBox) this.starterToolboxHitBox.visible = true;
+      if (this.toolboxCartHitBox) this.toolboxCartHitBox.visible = true;
+      if (this.starterToolboxHitBox) this.starterToolboxHitBox.visible = false;
     } else {
       if (this.starterToolboxGroup.visible) {
         this.starterToolboxGroup.visible = false;
@@ -36591,9 +36597,21 @@ export class WorkstationManager {
           changed = true;
         }
         this.toolboxGlbAnchor.visible = false;
+        if (this.toolboxProceduralBodyGroup.visible) {
+          this.toolboxProceduralBodyGroup.visible = false;
+          changed = true;
+        }
       } else if (hasGlbToolboxMesh && this.toolboxGlbModel) {
         if (!this.toolboxGlbAnchor.visible) {
           this.toolboxGlbAnchor.visible = true;
+          changed = true;
+        }
+        if (!this.toolboxGlbModel.visible) {
+          this.toolboxGlbModel.visible = true;
+          changed = true;
+        }
+        if (this.toolboxProceduralBodyGroup.visible) {
+          this.toolboxProceduralBodyGroup.visible = false;
           changed = true;
         }
       }
@@ -50292,20 +50310,23 @@ export class WorkstationManager {
         Boolean(this.starterToolboxHitBox?.visible)
       : !this.toolboxGroup.visible ||
         this.toolboxGroup.parent !== this.container ||
-        this.toolboxProceduralBodyGroup.visible ||
-        this.starterToolboxGroup.visible !== !hasCustomOrGlbToolbox ||
+        this.starterToolboxGroup.visible ||
         Boolean(extBracketsForLock && !extBracketsForLock.visible) ||
+        Boolean(this.toolboxCartHitBox && !this.toolboxCartHitBox.visible) ||
+        Boolean(this.starterToolboxHitBox && this.starterToolboxHitBox.visible) ||
         (hasCustomOrGlbToolbox &&
-          (Boolean(this.toolboxCartHitBox && !this.toolboxCartHitBox.visible) ||
-            Boolean(this.starterToolboxHitBox && this.starterToolboxHitBox.visible) ||
+          (this.toolboxProceduralBodyGroup.visible ||
             (hasCustomOverrideMeshForLock && tbOverrideForLock
-              ? !tbOverrideForLock.visible
-              : Boolean(hasGlbToolboxMeshForLock && !this.toolboxGlbAnchor.visible)))) ||
+              ? !tbOverrideForLock.visible || this.toolboxGlbAnchor.visible
+              : Boolean(
+                  hasGlbToolboxMeshForLock &&
+                    this.toolboxGlbModel &&
+                    (!this.toolboxGlbAnchor.visible || !this.toolboxGlbModel.visible)
+                )))) ||
         (!hasCustomOrGlbToolbox &&
-          (Boolean(this.starterToolboxHitBox && !this.starterToolboxHitBox.visible) ||
-            Boolean(this.toolboxCartHitBox && this.toolboxCartHitBox.visible) ||
-            this.toolboxGlbAnchor.visible ||
-            this.toolboxDrawersRoot.visible));
+          (!this.toolboxProceduralBodyGroup.visible ||
+            !this.toolboxDrawersRoot.visible ||
+            this.toolboxGlbAnchor.visible));
     if (toolboxStateMismatch) {
       this.syncToolboxCartCampaignVisibility(false);
     }
