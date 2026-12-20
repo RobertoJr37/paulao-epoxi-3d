@@ -1777,6 +1777,54 @@ export function initSceneEngine(
     });
   };
   // #endregion MOBILE_ROOM_DECOR_CULL
+  // #region MOBILE_GPU_FILLRATE_GUARD
+  let lastFillGuardAt = 0;
+  let lastFillGuardQuality = '';
+  const syncLowGfxCss = (isLow: boolean): void => {
+    if (typeof document === 'undefined') return;
+    if (!document.getElementById('low-gfx-mobile-style')) {
+      const st = document.createElement('style');
+      st.id = 'low-gfx-mobile-style';
+      st.textContent =
+        'html.low-gfx-mobile *, html.low-gfx-mobile *::before, html.low-gfx-mobile *::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }';
+      document.head.appendChild(st);
+    }
+    document.documentElement.classList.toggle('low-gfx-mobile', isLow);
+  };
+  const simplifyPhysicalMat = (mat: THREE.Material): void => {
+    const m = mat as THREE.MeshPhysicalMaterial;
+    if (!m || !(m as { isMeshPhysicalMaterial?: boolean }).isMeshPhysicalMaterial) return;
+    if (m.userData && m.userData.__mobileMatLite) return;
+    m.userData = m.userData || {};
+    m.userData.__mobileMatLite = true;
+    let changed = false;
+    if (m.transmission > 0) { m.transmission = 0; changed = true; }
+    if (m.thickness > 0) { m.thickness = 0; changed = true; }
+    if (m.clearcoat > 0) { m.clearcoat = 0; changed = true; }
+    if (m.sheen > 0) { m.sheen = 0; changed = true; }
+    if (m.iridescence > 0) { m.iridescence = 0; changed = true; }
+    if (changed) m.needsUpdate = true;
+  };
+  const tickMobileGpuFillRateGuard = (): void => {
+    const now = performance.now();
+    const isLow = graphicsQuality === 'low';
+    const changed = graphicsQuality !== lastFillGuardQuality;
+    if (!changed && now - lastFillGuardAt < 2500) return;
+    lastFillGuardAt = now;
+    lastFillGuardQuality = graphicsQuality;
+    syncLowGfxCss(isLow);
+    if (!isLow) return;
+    scene.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.material) return;
+      if (Array.isArray(mesh.material)) {
+        for (let i = 0; i < mesh.material.length; i++) simplifyPhysicalMat(mesh.material[i]);
+      } else {
+        simplifyPhysicalMat(mesh.material);
+      }
+    });
+  };
+  // #endregion MOBILE_GPU_FILLRATE_GUARD
   renderer.domElement.dataset.dpr = isMobile
     ? activeMobileDprCap === MOBILE_DPR_LOW
       ? '1,1.15'
@@ -23798,7 +23846,7 @@ export function initSceneEngine(
       renderer.setViewport(0, 0, w, h);
       renderer.clear();
       renderer.render(showroomScene, showroomCamera);
-      tickMobileDiagHud(); tickMobileRoomDecorCull();
+      tickMobileDiagHud(); tickMobileRoomDecorCull(); tickMobileGpuFillRateGuard();
       unifiedInputManager.clearFrameEdges();
 
       if (isSoftwareGl) {
@@ -23872,7 +23920,7 @@ export function initSceneEngine(
         renderer.render(scene, camera);
         renderer.setScissorTest(false);
       }
-      tickMobileDiagHud(); tickMobileRoomDecorCull();
+      tickMobileDiagHud(); tickMobileRoomDecorCull(); tickMobileGpuFillRateGuard();
       unifiedInputManager.clearFrameEdges();
 
       if (isSoftwareGl) {
@@ -31414,7 +31462,7 @@ export function initSceneEngine(
       renderer.setScissorTest(false);
     }
 
-    tickMobileDiagHud(); tickMobileRoomDecorCull();
+    tickMobileDiagHud(); tickMobileRoomDecorCull(); tickMobileGpuFillRateGuard();
       unifiedInputManager.clearFrameEdges();
 
     if (isSoftwareGl) {
