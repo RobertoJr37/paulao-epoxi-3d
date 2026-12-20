@@ -1792,3 +1792,102 @@ export function isTapeRemovalWithinLimit(elapsedPrimerSec: number): boolean {
   return within;
 }
 // #endregion TECNOPOXI_V1_1_PARAMS
+
+// #region TECNOPOXI_V1_1_SECTOR_PREMIX
+export type TecnopoxiSectorBucketStatus =
+  | 'empty'
+  | 'premixed_no_catalyst'
+  | 'catalyzed_active'
+  | 'applied'
+  | 'overheated';
+
+export interface TecnopoxiSectorBucket {
+  sectorIndex: number;
+  targetTotalKg: number;
+  targetPartAKg: number;
+  targetPartBKg: number;
+  hasPartAAndPigment: boolean;
+  hasCatalystB: boolean;
+  potLifeRemainingSec: number;
+  status: TecnopoxiSectorBucketStatus;
+}
+
+export interface TecnopoxiSectorPremixAlert {
+  simultaneousCatalyzedCount: number;
+  hasSimultaneousCatalystRisk: boolean;
+  canSafelyWaitWithoutCatalyst: boolean;
+}
+
+export const TECNOPOXI_MAX_BUCKET_KG = 5.0;
+export const TECNOPOXI_SECTOR_POT_LIFE_SEC = 1500; // 25 min apos adicionar Componente B
+
+/**
+ * Divide a massa total da obra em baldes por setor (maximo 5,0 kg cada),
+ * preparados inicialmente apenas com Componente A + Pigmento (sem catalisador).
+ */
+export function buildTecnopoxiSectorBuckets(totalMassKg: number): TecnopoxiSectorBucket[] {
+  const safeTotal = Math.max(0.1, totalMassKg);
+  const sectorCount = Math.max(1, Math.ceil(safeTotal / TECNOPOXI_MAX_BUCKET_KG));
+  const perBucketTotal = Number((safeTotal / sectorCount).toFixed(2));
+  const perBucketA = Number(((perBucketTotal * 2) / 3).toFixed(2));
+  const perBucketB = Number((perBucketTotal - perBucketA).toFixed(2));
+
+  const buckets: TecnopoxiSectorBucket[] = [];
+  for (let i = 0; i < sectorCount; i++) {
+    buckets.push({
+      sectorIndex: i + 1,
+      targetTotalKg: perBucketTotal,
+      targetPartAKg: perBucketA,
+      targetPartBKg: perBucketB,
+      hasPartAAndPigment: false,
+      hasCatalystB: false,
+      potLifeRemainingSec: TECNOPOXI_SECTOR_POT_LIFE_SEC,
+      status: 'empty',
+    });
+  }
+  return buckets;
+}
+
+/**
+ * Marca o balde do setor como pre-misturado (Componente A + Pigmento, sem Componente B).
+ * Sem catalisador, o timer de 25 min permanece pausado e a cor fica uniforme entre setores.
+ */
+export function markSectorPremixedNoCatalyst(bucket: TecnopoxiSectorBucket): void {
+  if (bucket.hasCatalystB) return;
+  bucket.hasPartAAndPigment = true;
+  bucket.potLifeRemainingSec = TECNOPOXI_SECTOR_POT_LIFE_SEC;
+  bucket.status = 'premixed_no_catalyst';
+}
+
+/**
+ * Adiciona o Componente B (catalisador) somente no setor que vai ser aplicado agora,
+ * iniciando o cronometro de pot life (25 min) exclusivamente para este balde.
+ */
+export function activateSectorCatalystB(bucket: TecnopoxiSectorBucket): boolean {
+  if (!bucket.hasPartAAndPigment || bucket.hasCatalystB) return false;
+  bucket.hasCatalystB = true;
+  bucket.potLifeRemainingSec = TECNOPOXI_SECTOR_POT_LIFE_SEC;
+  bucket.status = 'catalyzed_active';
+  return true;
+}
+
+/**
+ * Zero-GC: avalia risco de catalisar multiplos setores ao mesmo tempo (reacao exotermica / perda de pot life).
+ */
+export function evaluateSectorPremixAlert(
+  buckets: readonly TecnopoxiSectorBucket[],
+  out: TecnopoxiSectorPremixAlert
+): TecnopoxiSectorPremixAlert {
+  let catalyzedActive = 0;
+  let waitingPremixed = 0;
+  for (let i = 0; i < buckets.length; i++) {
+    const st = buckets[i].status;
+    if (st === 'catalyzed_active') catalyzedActive++;
+    else if (st === 'premixed_no_catalyst') waitingPremixed++;
+  }
+  out.simultaneousCatalyzedCount = catalyzedActive;
+  out.hasSimultaneousCatalystRisk = catalyzedActive > 1;
+  out.canSafelyWaitWithoutCatalyst = waitingPremixed > 0 && catalyzedActive <= 1;
+  return out;
+}
+// #endregion TECNOPOXI_V1_1_SECTOR_PREMIX
