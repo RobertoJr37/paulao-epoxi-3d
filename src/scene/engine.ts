@@ -1551,7 +1551,8 @@ export function initSceneEngine(
     isMobile = detectIsMobileViewport();
     const rawDpr = window.devicePixelRatio || 1;
     if (isMobileGpu) {
-      return rawDpr > 2 ? 0.85 : Math.min(rawDpr, 1.0);
+      if (graphicsQuality === 'low') return 0.72;
+      return rawDpr > 2 ? 0.80 : Math.min(rawDpr, 0.85);
     }
     const cappedDpr = Math.min(rawDpr, isMobile ? activeMobileDprCap : 2.0);
     if (graphicsQuality === 'low') {
@@ -1566,7 +1567,7 @@ export function initSceneEngine(
   const applyGraphicsQuality = (preset: GraphicsQualityPreset) => {
     graphicsQuality = preset;
     renderer.setPixelRatio(computeTargetDpr());
-    renderer.shadowMap.enabled = preset !== 'low';
+    renderer.shadowMap.enabled = isMobileGpu ? preset === 'high' : preset !== 'low';
     renderer.shadowMap.type =
       isMobileGpu
         ? THREE.BasicShadowMap
@@ -1587,7 +1588,7 @@ export function initSceneEngine(
     renderer.setSize(mountElement.clientWidth, mountElement.clientHeight, false);
   };
   renderer.setPixelRatio(computeTargetDpr());
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !isMobileGpu;
   renderer.shadowMap.type = isMobileGpu
     ? THREE.BasicShadowMap
     : isMobile

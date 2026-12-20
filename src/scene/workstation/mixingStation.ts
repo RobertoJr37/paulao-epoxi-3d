@@ -1668,3 +1668,127 @@ export function getPigmentConfirmationFeedback(
 }
 
 // #endregion
+
+// #region TECNOPOXI_V1_1_PARAMS
+export const TECNOPOXI_PRIMER_YIELD_KG_M2 = 1.5;
+export const TECNOPOXI_RESIN_YIELD_KG_M2 = 1.3;
+export const TECNOPOXI_MAX_BATCH_KG = 5.0;
+export const TECNOPOXI_MIX_DURATION_SEC = 120;
+export const TECNOPOXI_POT_LIFE_SEC = 1500;
+export const TECNOPOXI_TAPE_REMOVAL_LIMIT_SEC = 1500;
+export const TECNOPOXI_MARBLE_BASE_LIMIT_SEC = 1200;
+export const TECNOPOXI_MARBLE_VEIN_LIMIT_SEC = 300;
+export const TECNOPOXI_GUIDED_RESIN_KG = 3.34;
+export const TECNOPOXI_GUIDED_HARDENER_KG = 1.66;
+export const TECNOPOXI_STICKER_WALL_MARGIN_CM = 2.0;
+export const TECNOPOXI_STICKER_MIN_CURE_DAYS = 5;
+
+export type PrimerSystemType = 'tricomponent_calcita' | 'adhesion_promoter';
+export type MixingStageType = 'primer' | 'topcoat';
+
+export interface TecnopoxiBatchPlan {
+  areaM2: number;
+  stage: MixingStageType;
+  yieldKgM2: number;
+  totalKg: number;
+  batchCount: number;
+  kgPerBatch: number;
+  resinAKg: number;
+  hardenerBKg: number;
+}
+
+export interface TecnopoxiV11State {
+  activeStage: MixingStageType;
+  primerSystem: PrimerSystemType;
+  abHomogenized: boolean;
+  calcitaAddedPct: number;
+  exothermicOverloadWarning: boolean;
+  potLifeRemainingSec: number;
+  tapeRemovedWithinLimit: boolean;
+}
+
+export const tecnopoxiV11State: TecnopoxiV11State = {
+  activeStage: 'topcoat',
+  primerSystem: 'tricomponent_calcita',
+  abHomogenized: false,
+  calcitaAddedPct: 0,
+  exothermicOverloadWarning: false,
+  potLifeRemainingSec: TECNOPOXI_POT_LIFE_SEC,
+  tapeRemovedWithinLimit: true,
+};
+
+const _tecnopoxiBatchPlanScratch: TecnopoxiBatchPlan = {
+  areaM2: 0,
+  stage: 'topcoat',
+  yieldKgM2: TECNOPOXI_RESIN_YIELD_KG_M2,
+  totalKg: 0,
+  batchCount: 1,
+  kgPerBatch: 0,
+  resinAKg: 0,
+  hardenerBKg: 0,
+};
+
+export function resetTecnopoxiV11State(
+  stage: MixingStageType = 'topcoat',
+  primerSystem: PrimerSystemType = 'tricomponent_calcita',
+): void {
+  tecnopoxiV11State.activeStage = stage;
+  tecnopoxiV11State.primerSystem = primerSystem;
+  tecnopoxiV11State.abHomogenized = false;
+  tecnopoxiV11State.calcitaAddedPct = 0;
+  tecnopoxiV11State.exothermicOverloadWarning = false;
+  tecnopoxiV11State.potLifeRemainingSec = TECNOPOXI_POT_LIFE_SEC;
+  tecnopoxiV11State.tapeRemovedWithinLimit = true;
+}
+
+export function calculateTecnopoxiBatchPlan(
+  areaM2: number,
+  stage: MixingStageType,
+  outTarget: TecnopoxiBatchPlan = _tecnopoxiBatchPlanScratch,
+): TecnopoxiBatchPlan {
+  const safeArea = areaM2 > 0 ? areaM2 : 0;
+  const yieldKgM2 =
+    stage === 'primer' ? TECNOPOXI_PRIMER_YIELD_KG_M2 : TECNOPOXI_RESIN_YIELD_KG_M2;
+  const totalKg = Math.round(safeArea * yieldKgM2 * 100) / 100;
+  const batchCount = totalKg > 0 ? Math.max(1, Math.ceil(totalKg / TECNOPOXI_MAX_BATCH_KG)) : 1;
+  const kgPerBatch = Math.min(
+    TECNOPOXI_MAX_BATCH_KG,
+    Math.round((totalKg / batchCount) * 100) / 100,
+  );
+  const resinAKg = Math.round(kgPerBatch * MIXING_RATIO_RESIN_FRACTION * 100) / 100;
+  const hardenerBKg = Math.round((kgPerBatch - resinAKg) * 100) / 100;
+
+  outTarget.areaM2 = safeArea;
+  outTarget.stage = stage;
+  outTarget.yieldKgM2 = yieldKgM2;
+  outTarget.totalKg = totalKg;
+  outTarget.batchCount = batchCount;
+  outTarget.kgPerBatch = kgPerBatch;
+  outTarget.resinAKg = resinAKg;
+  outTarget.hardenerBKg = hardenerBKg;
+  return outTarget;
+}
+
+export function checkExothermicBatchOverload(
+  bucketTotalKg: number,
+  mode: RealismMode,
+): boolean {
+  const overloaded = mode === 'real_job' && bucketTotalKg > TECNOPOXI_MAX_BATCH_KG;
+  tecnopoxiV11State.exothermicOverloadWarning = overloaded;
+  return overloaded;
+}
+
+export function canAddPrimerCalcita(state: TecnopoxiV11State = tecnopoxiV11State): boolean {
+  return (
+    state.activeStage === 'primer' &&
+    state.primerSystem === 'tricomponent_calcita' &&
+    state.abHomogenized
+  );
+}
+
+export function isTapeRemovalWithinLimit(elapsedPrimerSec: number): boolean {
+  const within = elapsedPrimerSec <= TECNOPOXI_TAPE_REMOVAL_LIMIT_SEC;
+  tecnopoxiV11State.tapeRemovedWithinLimit = within;
+  return within;
+}
+// #endregion TECNOPOXI_V1_1_PARAMS
