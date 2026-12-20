@@ -1484,7 +1484,7 @@ export function initSceneEngine(
   };
   let isMobile = detectIsMobileViewport();
   // 2. PIXEL RATIO E QUALIDADE GRÁFICA (Alta / Média / Baixa para testes de desempenho)
-  let graphicsQuality: GraphicsQualityPreset = 'high';
+  let graphicsQuality: GraphicsQualityPreset = isMobileGpu ? 'low' : 'high';
   const MOBILE_DPR_HIGH = 1.5;
   const MOBILE_DPR_LOW = 1.15;
   const MOBILE_SHADOW_MAP_MAX_DIM = isMobileGpu ? 512 : 1024;
@@ -1500,6 +1500,16 @@ export function initSceneEngine(
   const stripMobilePhysicalTransmission = (mat: THREE.Material | null | undefined): void => {
     if (!isMobileGpu || !mat) return;
     const phys = mat as THREE.MeshPhysicalMaterial;
+    if (phys.isMeshPhysicalMaterial && phys.transmission === 0) {
+      if (phys.clearcoat > 0 && phys.roughness > 0.12) {
+        phys.clearcoat = 0;
+        phys.needsUpdate = true;
+      }
+      if (phys.sheen > 0) {
+        phys.sheen = 0;
+        phys.needsUpdate = true;
+      }
+    }
     if (phys.isMeshPhysicalMaterial && phys.transmission > 0) {
       phys.transmission = 0;
       phys.roughness = 0.03;
@@ -1525,6 +1535,20 @@ export function initSceneEngine(
       }
       if ((obj as THREE.Light).isLight) {
         const light = obj as THREE.Light & { shadow?: THREE.LightShadow };
+        // #region MOBILE_MALI_LIGHT_CAP
+        if (isMobileGpu) {
+          if ((light as THREE.PointLight).isPointLight || (light as THREE.SpotLight).isSpotLight) {
+            light.castShadow = false;
+            light.visible = false;
+          } else if (
+            ((light as THREE.AmbientLight).isAmbientLight || (light as THREE.HemisphereLight).isHemisphereLight) &&
+            !light.userData.__mobileFillBoosted
+          ) {
+            light.intensity *= 1.25;
+            light.userData.__mobileFillBoosted = true;
+          }
+        }
+        // #endregion MOBILE_MALI_LIGHT_CAP
         if (light.castShadow && light.shadow) {
           let changed = false;
           if (light.shadow.mapSize.width > MOBILE_SHADOW_MAP_MAX_DIM) {
@@ -1551,7 +1575,7 @@ export function initSceneEngine(
     isMobile = detectIsMobileViewport();
     const rawDpr = window.devicePixelRatio || 1;
     if (isMobileGpu) {
-      if (graphicsQuality === 'low') return 0.72;
+      if (graphicsQuality === 'low') return 0.60;
       return rawDpr > 2 ? 0.80 : Math.min(rawDpr, 0.85);
     }
     const cappedDpr = Math.min(rawDpr, isMobile ? activeMobileDprCap : 2.0);
@@ -1568,6 +1592,9 @@ export function initSceneEngine(
     graphicsQuality = preset;
     renderer.setPixelRatio(computeTargetDpr());
     renderer.shadowMap.enabled = isMobileGpu ? preset === 'high' : preset !== 'low';
+    // #region MOBILE_SCENE_SWEEP_ON_QUALITY
+    if (isMobileGpu) { applyMobileShadowMapCap(scene); }
+    // #endregion MOBILE_SCENE_SWEEP_ON_QUALITY
     renderer.shadowMap.type =
       isMobileGpu
         ? THREE.BasicShadowMap
@@ -1596,6 +1623,51 @@ export function initSceneEngine(
       : THREE.PCFSoftShadowMap;
   renderer.setSize(mountElement.clientWidth, mountElement.clientHeight);
   renderer.localClippingEnabled = true;
+  // #region MOBILE_DIAG_HUD_OVERLAY
+  const diagEnabled =
+    typeof window !== 'undefined' && window.location.search.includes('diag=1');
+  let diagEl: HTMLDivElement | null = null;
+  let diagFrames = 0;
+  let diagLastAt = performance.now();
+  let diagGpuName = 'N/A';
+  if (diagEnabled && typeof document !== 'undefined') {
+    try {
+      const gl = renderer.getContext();
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      if (ext) {
+        diagGpuName = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || 'N/A').slice(0, 34);
+      }
+    } catch {
+      diagGpuName = 'N/A';
+    }
+    diagEl = document.createElement('div');
+    diagEl.style.cssText =
+      'position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:99999;background:rgba(0,0,0,0.88);color:#00ff88;font:bold 11px/1.35 monospace;padding:5px 9px;border-radius:6px;pointer-events:none;white-space:pre;border:1px solid #00ff88;';
+    diagEl.textContent = 'DIAG...';
+    document.body.appendChild(diagEl);
+  }
+  const tickMobileDiagHud = (): void => {
+    if (!diagEl) return;
+    diagFrames++;
+    const now = performance.now();
+    const elapsed = now - diagLastAt;
+    if (elapsed >= 500) {
+      const fps = Math.round((diagFrames * 1000) / elapsed);
+      const ms = (elapsed / diagFrames).toFixed(1);
+      const calls = renderer.info.render.calls;
+      const trisK = Math.round(renderer.info.render.triangles / 1000);
+      const tex = renderer.info.memory.textures;
+      const geo = renderer.info.memory.geometries;
+      const dpr = renderer.getPixelRatio().toFixed(2);
+      diagEl.textContent =
+        `FPS:${fps} (${ms}ms) | Calls:${calls} | Tris:${trisK}k\n` +
+        `Tex:${tex} | Geo:${geo} | DPR:${dpr} | Q:${graphicsQuality}\n` +
+        `GPU:${diagGpuName}`;
+      diagFrames = 0;
+      diagLastAt = now;
+    }
+  };
+  // #endregion MOBILE_DIAG_HUD_OVERLAY
   renderer.domElement.dataset.dpr = isMobile
     ? activeMobileDprCap === MOBILE_DPR_LOW
       ? '1,1.15'
@@ -23617,6 +23689,7 @@ export function initSceneEngine(
       renderer.setViewport(0, 0, w, h);
       renderer.clear();
       renderer.render(showroomScene, showroomCamera);
+      tickMobileDiagHud();
       unifiedInputManager.clearFrameEdges();
 
       if (isSoftwareGl) {
@@ -23690,6 +23763,7 @@ export function initSceneEngine(
         renderer.render(scene, camera);
         renderer.setScissorTest(false);
       }
+      tickMobileDiagHud();
       unifiedInputManager.clearFrameEdges();
 
       if (isSoftwareGl) {
@@ -31231,7 +31305,8 @@ export function initSceneEngine(
       renderer.setScissorTest(false);
     }
 
-    unifiedInputManager.clearFrameEdges();
+    tickMobileDiagHud();
+      unifiedInputManager.clearFrameEdges();
 
     if (isSoftwareGl) {
       afterDraw(renderFrame);

@@ -2048,9 +2048,15 @@ export function App() {
       const saved = window.localStorage.getItem('porcelanato3d_graphics_quality');
       if (saved === 'high' || saved === 'medium' || saved === 'low') return saved;
     } catch {
-      // Fallback para alta qualidade
+      // Fallback seguro
     }
-    return 'high';
+    // #region MOBILE_DEFAULT_LOW_QUALITY
+    const isMobileDevice =
+      (typeof navigator !== 'undefined' &&
+        /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || '')) ||
+      window.innerWidth <= 920;
+    return isMobileDevice ? 'low' : 'high';
+    // #endregion MOBILE_DEFAULT_LOW_QUALITY
   });
 
   // Environment & Substrate States
