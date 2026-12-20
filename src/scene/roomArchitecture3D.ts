@@ -184,7 +184,7 @@ export function createWallWithWindowOpeningGeometry(
   return geo;
 }
 
-const WINDOW_VISTA_IMAGE_PATH = '/assets/vista_janela.png';
+const WINDOW_VISTA_IMAGE_PATH = '/assets/vista_janela.webp';
 const LIVING_WINDOW_VISTA_IMAGE_PATH = '/assets/vista_janela_bairro.jpg';
 const WINDOW_VISTA_ASPECT = 3134 / 1344; // ~2.3318:1
 
