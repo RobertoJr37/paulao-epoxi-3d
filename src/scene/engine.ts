@@ -1629,6 +1629,8 @@ export function initSceneEngine(
   let diagEl: HTMLDivElement | null = null;
   let diagFrames = 0;
   let diagLastAt = performance.now();
+  let diagLastBreakdownAt = 0;
+  let diagBreakdownText = '';
   let diagGpuName = 'N/A';
   if (diagEnabled && typeof document !== 'undefined') {
     try {
@@ -1642,10 +1644,56 @@ export function initSceneEngine(
     }
     diagEl = document.createElement('div');
     diagEl.style.cssText =
-      'position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:99999;background:rgba(0,0,0,0.88);color:#00ff88;font:bold 11px/1.35 monospace;padding:5px 9px;border-radius:6px;pointer-events:none;white-space:pre;border:1px solid #00ff88;';
+      'position:fixed;top:6px;left:50%;transform:translateX(-50%);z-index:99999;background:rgba(0,0,0,0.9);color:#00ff88;font:bold 11px/1.35 monospace;padding:6px 10px;border-radius:6px;pointer-events:none;white-space:pre;border:1px solid #00ff88;';
     diagEl.textContent = 'DIAG...';
     document.body.appendChild(diagEl);
   }
+  const computeDiagTopCulprits = (): string => {
+    const entries: Array<{ name: string; tris: number; meshes: number }> = [];
+    const measure = (node: THREE.Object3D): { tris: number; meshes: number } => {
+      let tris = 0;
+      let meshes = 0;
+      node.traverseVisible((o) => {
+        if ((o as THREE.Mesh).isMesh) {
+          meshes++;
+          const g = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
+          if (g) {
+            const pos = g.attributes?.position;
+            const c = g.index ? g.index.count / 3 : pos ? pos.count / 3 : 0;
+            tris += c;
+          }
+        }
+      });
+      return { tris, meshes };
+    };
+    for (let i = 0; i < scene.children.length; i++) {
+      const child = scene.children[i];
+      if (!child.visible) continue;
+      const stats = measure(child);
+      if (stats.meshes === 0) continue;
+      const baseName = child.name || `root_${i}_${child.type}`;
+      entries.push({ name: baseName, tris: stats.tris, meshes: stats.meshes });
+      if (stats.tris > 40000 || stats.meshes > 80) {
+        for (let j = 0; j < child.children.length; j++) {
+          const sub = child.children[j];
+          if (!sub.visible) continue;
+          const subStats = measure(sub);
+          if (subStats.tris > 15000 || subStats.meshes > 40) {
+            entries.push({
+              name: `  > ${sub.name || `sub_${j}`}`,
+              tris: subStats.tris,
+              meshes: subStats.meshes,
+            });
+          }
+        }
+      }
+    }
+    entries.sort((a, b) => b.tris - a.tris);
+    return entries
+      .slice(0, 6)
+      .map((e) => `${e.name.slice(0, 22).padEnd(22)} ${Math.round(e.tris / 1000)}k tris | ${e.meshes}m`)
+      .join('\n');
+  };
   const tickMobileDiagHud = (): void => {
     if (!diagEl) return;
     diagFrames++;
@@ -1659,15 +1707,76 @@ export function initSceneEngine(
       const tex = renderer.info.memory.textures;
       const geo = renderer.info.memory.geometries;
       const dpr = renderer.getPixelRatio().toFixed(2);
+      if (now - diagLastBreakdownAt >= 2000) {
+        diagBreakdownText = computeDiagTopCulprits();
+        diagLastBreakdownAt = now;
+      }
       diagEl.textContent =
         `FPS:${fps} (${ms}ms) | Calls:${calls} | Tris:${trisK}k\n` +
         `Tex:${tex} | Geo:${geo} | DPR:${dpr} | Q:${graphicsQuality}\n` +
-        `GPU:${diagGpuName}`;
+        `GPU:${diagGpuName}\n` +
+        `--- TOP VILOES (TRIS | MESHES) ---\n` +
+        diagBreakdownText;
       diagFrames = 0;
       diagLastAt = now;
     }
   };
   // #endregion MOBILE_DIAG_HUD_OVERLAY
+  // #region MOBILE_ROOM_DECOR_CULL
+  const _cullSize = new THREE.Vector3();
+  const _cullScale = new THREE.Vector3();
+  let lastDecorCullAt = 0;
+  let lastDecorCullQuality = '';
+  const DECOR_KEEP_RE =
+    /floor|piso|wall|parede|ceil|teto|door|porta|window|janela|tape|fita|baseboard|rodape|crack|trinca|dirt|sujeira|primer|resin|epoxi|stain|mancha|hitbox|interact|switch|light|lamp|sky|sun|ground|terreno/i;
+
+  const tickMobileRoomDecorCull = (): void => {
+    const now = performance.now();
+    const qualityChanged = graphicsQuality !== lastDecorCullQuality;
+    if (!qualityChanged && now - lastDecorCullAt < 1500) return;
+    lastDecorCullAt = now;
+    if (!room || !room.group) return;
+
+    if (graphicsQuality !== 'low') {
+      if (lastDecorCullQuality === 'low') {
+        room.group.traverse((obj) => {
+          if (obj.userData && obj.userData.__mobileDecorCulled) {
+            obj.visible = true;
+            delete obj.userData.__mobileDecorCulled;
+          }
+        });
+      }
+      lastDecorCullQuality = graphicsQuality;
+      return;
+    }
+
+    lastDecorCullQuality = 'low';
+    room.group.traverse((obj) => {
+      if (!(obj as THREE.Mesh).isMesh || !obj.visible) return;
+      const ownName = obj.name || '';
+      const parentName = obj.parent?.name || '';
+      if (DECOR_KEEP_RE.test(ownName) || DECOR_KEEP_RE.test(parentName)) return;
+
+      const mesh = obj as THREE.Mesh;
+      const geo = mesh.geometry as THREE.BufferGeometry | undefined;
+      if (!geo) return;
+      if (!geo.boundingBox) geo.computeBoundingBox();
+      if (!geo.boundingBox) return;
+
+      geo.boundingBox.getSize(_cullSize);
+      mesh.getWorldScale(_cullScale);
+      const maxDim = Math.max(
+        Math.abs(_cullSize.x * _cullScale.x),
+        Math.abs(_cullSize.y * _cullScale.y),
+        Math.abs(_cullSize.z * _cullScale.z)
+      );
+      if (maxDim > 0 && maxDim < 0.45) {
+        mesh.visible = false;
+        mesh.userData.__mobileDecorCulled = true;
+      }
+    });
+  };
+  // #endregion MOBILE_ROOM_DECOR_CULL
   renderer.domElement.dataset.dpr = isMobile
     ? activeMobileDprCap === MOBILE_DPR_LOW
       ? '1,1.15'
@@ -23689,7 +23798,7 @@ export function initSceneEngine(
       renderer.setViewport(0, 0, w, h);
       renderer.clear();
       renderer.render(showroomScene, showroomCamera);
-      tickMobileDiagHud();
+      tickMobileDiagHud(); tickMobileRoomDecorCull();
       unifiedInputManager.clearFrameEdges();
 
       if (isSoftwareGl) {
@@ -23763,7 +23872,7 @@ export function initSceneEngine(
         renderer.render(scene, camera);
         renderer.setScissorTest(false);
       }
-      tickMobileDiagHud();
+      tickMobileDiagHud(); tickMobileRoomDecorCull();
       unifiedInputManager.clearFrameEdges();
 
       if (isSoftwareGl) {
@@ -31305,7 +31414,7 @@ export function initSceneEngine(
       renderer.setScissorTest(false);
     }
 
-    tickMobileDiagHud();
+    tickMobileDiagHud(); tickMobileRoomDecorCull();
       unifiedInputManager.clearFrameEdges();
 
     if (isSoftwareGl) {
