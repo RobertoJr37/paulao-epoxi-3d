@@ -356,7 +356,11 @@ import {
   shouldTickPotLife,
   stepMixerRpm,
   stepPotLifeCountdown,
+  canAddPrimerCalcita,
+  resetTecnopoxiV11State,
   calculateTecnopoxiBatchPlan,
+  type PrimerSystemType,
+  type TecnopoxiV11State,
   checkExothermicBatchOverload,
   stepScalePour,
   type DoublePottingAnimPhaseState,
@@ -24782,6 +24786,36 @@ export class WorkstationManager {
         : pourRes.deviationPct <= ACCURACY_MAX_TOLERANCE_PCT
           ? 'amber'
           : 'red';
+  }
+
+  private activePrimerSystem: PrimerSystemType = 'adhesion_promoter';
+  private primerV11State: TecnopoxiV11State = {
+    activeStage: 'primer',
+    primerSystem: 'adhesion_promoter',
+    abHomogenized: false,
+    calcitaAddedPct: 0,
+    potLifeRemainingSec: 1500,
+    exothermicOverloadWarning: false,
+    tapeRemovedWithinLimit: true,
+  };
+
+  public getPrimerSystem(): PrimerSystemType {
+    return this.activePrimerSystem;
+  }
+
+  public setPrimerSystem(system: PrimerSystemType): PrimerSystemType {
+    this.activePrimerSystem = system;
+    resetTecnopoxiV11State('primer');
+    this.primerV11State.activeStage = 'primer';
+    this.primerV11State.primerSystem = system;
+    this.syncDigitalScaleDisplay();
+    return this.activePrimerSystem;
+  }
+
+  public canApplyCalcitaPrimer(): boolean {
+    this.primerV11State.activeStage = 'primer';
+    this.primerV11State.primerSystem = this.activePrimerSystem;
+    return canAddPrimerCalcita(this.primerV11State);
   }
 
   public getScaleState(): {
