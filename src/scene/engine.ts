@@ -13800,7 +13800,7 @@ export function initSceneEngine(
           effect: 'Excesso de bolhas aprisionadas e cura com brilho irregular.',
         });
       }
-      if (degreaserWastedPct >= 20) {
+      if (degreaserWastedPct >= 20 && !workstation.isFloorEpoxyApplied()) {
         addPourPenalty({
           id: 'degreaser_waste_high',
           label: `Desperdício excessivo de desengraxante (${Math.round(degreaserWastedPct)}%)`,
