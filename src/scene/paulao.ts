@@ -24284,20 +24284,20 @@ void main() {`
           : 0;
       const longHandleRightPitchDelta = indepPose.active
         ? 0
-        : -longHandlePushPull * 0.24 - primerRollerForwardPitch;
+        : -longHandlePushPull * 0.42 + Math.max(0, -longHandlePushPull) * 0.34 - primerRollerForwardPitch;
       const longHandleRightElbowDelta = indepPose.active
         ? 0
-        : -longHandlePushPull * 0.16;
+        : -longHandlePushPull * 0.28 - Math.max(0, -longHandlePushPull) * 0.16;
       const longHandleLeftAbductionRad = 0.06;
       const longHandleLeftPitch =
-        -0.44 - longHandlePushPull * 0.24 - primerRollerForwardPitch;
+        -0.44 - longHandlePushPull * 0.42 + Math.max(0, -longHandlePushPull) * 0.22 - primerRollerForwardPitch;
       const longHandleLeftYaw = -0.26;
-      const longHandleLeftElbow = 0.74 - longHandlePushPull * 0.18;
+      const longHandleLeftElbow = 0.74 - longHandlePushPull * 0.30;
       const longHandleSpineBaseLean = isHoldingLongHandle3D
         ? 0.045 * longHandleTwoHandBlend + primerRollerForwardPitch
         : 0;
       const longHandleSpineOscLean = isHoldingLongHandle3D
-        ? THREE.MathUtils.clamp(longHandlePushPull * 0.042 * longHandleTwoHandBlend, -0.045, 0.045)
+        ? THREE.MathUtils.clamp(longHandlePushPull * 0.11 * longHandleTwoHandBlend, -0.12, 0.12)
         : 0;
       // #endregion
 
@@ -24698,14 +24698,14 @@ void main() {`
         if (shouldApplyPrimerRollerTwoHandsPose(isUniversalLivePreview)) return;
         if (leftEquippedTool3DId === 'primer_gallon' || primerRollerCycleMode === 'idle') return;
         const handBone = rig.rightHand.bone;
-        const strokeTilt = -longHandlePushPull * 0.04;
+        paulaoGroup.userData.__lmPolePush = longHandlePushPull; const strokeTilt = longHandlePushPull >= 0 ? -longHandlePushPull * 0.11 : -longHandlePushPull * 0.03;
         const primerRollerHandPitchRad = isPrimerRollerCastActive
           ? THREE.MathUtils.lerp(-1.05, -1.22, primerRollerCastReach01)
           : -1.05 + strokeTilt;
 
         // Alinha o eixo +X do socket (polegar) ao eixo +Y_tool da manopla do rolo acompanhando o lancamento (Zero-GC)
         primerRollerHandShaftQScratch.setFromAxisAngle(WORLD_AXIS_X, primerRollerHandPitchRad);
-        primerRollerHandYawQScratch.setFromAxisAngle(WORLD_AXIS_Y, 0.12);
+        primerRollerHandYawQScratch.setFromAxisAngle(WORLD_AXIS_Y, 0.20 + Math.max(0, -longHandlePushPull) * 0.32);
         primerRollerHandYawQScratch.multiply(primerRollerHandShaftQScratch);
         primerRollerShaftUpScratch.set(0, 1, 0).applyQuaternion(primerRollerHandYawQScratch).normalize();
 
@@ -25005,188 +25005,8 @@ void main() {`
         if (isCleanIndepTwoHandsClipPose) {
           applyCleanTwoHandCalibrationPreBaseline(!allowUprightGaitAdvance);
         }
-        // #region PAULAO_LIVE_IDLE_PROCEDURAL
-        if (glbProceduralRig && !isUniversalLivePreview && !frozenPoseId) {
-          const idleMoving = Boolean(paulaoGroup.userData.isMoving);
-          const prevIdleBlend = Number(paulaoGroup.userData.__liveIdleBlend || 0);
-          const nextIdleBlend = THREE.MathUtils.clamp(
-            prevIdleBlend + (idleMoving ? -animDt * 5.0 : animDt * 2.4),
-            0,
-            1
-          );
-          paulaoGroup.userData.__liveIdleBlend = nextIdleBlend;
-          const idleT = Number(paulaoGroup.userData.__liveIdleTime || 0) + animDt;
-          paulaoGroup.userData.__liveIdleTime = idleT > 6283.185 ? idleT - 6283.185 : idleT;
-
-          if (nextIdleBlend > 0.001) {
-            const w = nextIdleBlend;
-            const breath = Math.sin(idleT * 1.55) + Math.sin(idleT * 3.1 - 0.6) * 0.16;
-            const sway = Math.sin(idleT * 0.44);
-            const lookYaw =
-              Math.sin(idleT * 0.37) * 0.55 + Math.sin(idleT * 0.83 + 1.1) * 0.45;
-            const lookPitch =
-              Math.sin(idleT * 0.51 + 0.4) * 0.6 + Math.sin(idleT * 1.07) * 0.4;
-
-            if (glbProceduralRig.spine) {
-              applyAdditiveCharacterDelta(
-                glbProceduralRig.spine,
-                breath * 0.012 * w,
-                sway * 0.014 * w,
-                sway * 0.018 * w
-              );
-            }
-            if (glbProceduralRig.spine1) {
-              applyAdditiveCharacterDelta(
-                glbProceduralRig.spine1,
-                -breath * 0.022 * w,
-                0,
-                0
-              );
-            }
-            if (glbProceduralRig.spine2) {
-              applyAdditiveCharacterDelta(
-                glbProceduralRig.spine2,
-                -breath * 0.018 * w,
-                0,
-                0
-              );
-            }
-            if (glbProceduralRig.leftShoulder) {
-              applyAdditiveCharacterDelta(
-                glbProceduralRig.leftShoulder,
-                0,
-                0,
-                breath * 0.024 * w
-              );
-            }
-            if (glbProceduralRig.rightShoulder) {
-              applyAdditiveCharacterDelta(
-                glbProceduralRig.rightShoulder,
-                0,
-                0,
-                -breath * 0.024 * w
-              );
-            }
-            if (glbProceduralRig.neck) {
-              applyAdditiveCharacterDelta(
-                glbProceduralRig.neck,
-                lookPitch * 0.022 * w,
-                lookYaw * 0.055 * w,
-                0
-              );
-            }
-            if (glbProceduralRig.head) {
-              applyAdditiveCharacterDelta(
-                glbProceduralRig.head,
-                (lookPitch * 0.032 - breath * 0.008) * w,
-                lookYaw * 0.095 * w,
-                Math.sin(idleT * 0.29) * 0.026 * w
-              );
-            }
-          }
-        }
-        // #endregion PAULAO_LIVE_IDLE_PROCEDURAL
-        // #region PAULAO_NATURAL_WALK_GAIT
-        if (glbProceduralRig && !isUniversalLivePreview && !frozenPoseId) {
-          const walkMoving =
-            Boolean(paulaoGroup.userData.isMoving) && !isUprightLocomotionBlockedByCrouch;
-          const prevWalkBlend = Number(paulaoGroup.userData.__liveWalkBlend || 0);
-          const nextWalkBlend = THREE.MathUtils.clamp(
-            prevWalkBlend + (walkMoving ? animDt * 5.5 : -animDt * 6.5),
-            0,
-            1
-          );
-          paulaoGroup.userData.__liveWalkBlend = nextWalkBlend;
-
-          const curYaw = paulaoGroup.rotation.y;
-          const prevYaw =
-            paulaoGroup.userData.__liveWalkPrevYaw === undefined
-              ? curYaw
-              : Number(paulaoGroup.userData.__liveWalkPrevYaw);
-          paulaoGroup.userData.__liveWalkPrevYaw = curYaw;
-          let dYaw = curYaw - prevYaw;
-          if (dYaw > Math.PI) dYaw -= Math.PI * 2;
-          else if (dYaw < -Math.PI) dYaw += Math.PI * 2;
-          const rawTurnRate = THREE.MathUtils.clamp(dYaw / Math.max(animDt, 0.008), -4.5, 4.5);
-          const prevTurnSmooth = Number(paulaoGroup.userData.__liveWalkTurnSmooth || 0);
-          const turnSmooth = THREE.MathUtils.lerp(
-            prevTurnSmooth,
-            walkMoving ? rawTurnRate : 0,
-            THREE.MathUtils.clamp(animDt * 9.0, 0, 1)
-          );
-          paulaoGroup.userData.__liveWalkTurnSmooth = turnSmooth;
-
-          if (nextWalkBlend > 0.001) {
-            const eqTag = String(
-              paulaoGroup.userData.equippedItemId || paulaoGroup.userData.currentTool || ''
-            );
-            const isHeavyCarry =
-              /balde|bucket|resina|catalis|primer|aspirador|galao|recipient|mixer|misturador/i.test(
-                eqTag
-              );
-            const strideSpeed = isHeavyCarry ? 6.4 : 7.6;
-            const walkT = Number(paulaoGroup.userData.__liveWalkTime || 0) + animDt * strideSpeed;
-            paulaoGroup.userData.__liveWalkTime = walkT > 6283.185 ? walkT - 6283.185 : walkT;
-
-            const w = nextWalkBlend;
-            const stepSin = Math.sin(walkT);
-            const bounceSin = Math.sin(walkT * 2.0);
-            const bankRoll = THREE.MathUtils.clamp(-turnSmooth * 0.048, -0.14, 0.14);
-            const forwardLean = isHeavyCarry ? 0.078 : 0.036;
-            const twistScale = isHeavyCarry ? 0.022 : 0.042;
-            const swayRoll = stepSin * (isHeavyCarry ? 0.032 : 0.02);
-
-            if (glbProceduralRig.spine) {
-              applyAdditiveCharacterDelta(
-                glbProceduralRig.spine,
-                (forwardLean + bounceSin * 0.012) * w,
-                stepSin * twistScale * w,
-                (bankRoll * 0.65 + swayRoll) * w
-              );
-            }
-            if (glbProceduralRig.spine1) {
-              applyAdditiveCharacterDelta(
-                glbProceduralRig.spine1,
-                (forwardLean * 0.45 - bounceSin * 0.008) * w,
-                -stepSin * twistScale * 0.55 * w,
-                bankRoll * 0.45 * w
-              );
-            }
-            if (glbProceduralRig.spine2) {
-              applyAdditiveCharacterDelta(
-                glbProceduralRig.spine2,
-                -bounceSin * 0.006 * w,
-                -stepSin * twistScale * 0.45 * w,
-                0
-              );
-            }
-            if (glbProceduralRig.leftShoulder) {
-              applyAdditiveCharacterDelta(
-                glbProceduralRig.leftShoulder,
-                0,
-                0,
-                (stepSin * 0.028 - (isHeavyCarry ? 0.035 : 0)) * w
-              );
-            }
-            if (glbProceduralRig.rightShoulder) {
-              applyAdditiveCharacterDelta(
-                glbProceduralRig.rightShoulder,
-                0,
-                0,
-                (-stepSin * 0.028 + (isHeavyCarry ? 0.035 : 0)) * w
-              );
-            }
-            if (glbProceduralRig.head) {
-              applyAdditiveCharacterDelta(
-                glbProceduralRig.head,
-                (-forwardLean * 0.55 + bounceSin * 0.009) * w,
-                THREE.MathUtils.clamp(turnSmooth * 0.065, -0.18, 0.18) * w,
-                -bankRoll * 0.35 * w
-              );
-            }
-          }
-        }
-        // #endregion PAULAO_NATURAL_WALK_GAIT
+        
+        
 
         // Ciclo real de passos laterais (Strafe Esquerda/Direita) aplicado ESTRITAMENTE APÓS mixer.update(dt)
         if (
@@ -26140,7 +25960,7 @@ void main() {`
           equippedTool3DId === 'rolo_primer' &&
           paulaoGroup.userData.isRollerRollingActive === true &&
           longHandleTwoHandBlend < 0.01
-            ? THREE.MathUtils.clamp(longHandlePushPull * 0.032, -0.04, 0.04)
+            ? THREE.MathUtils.clamp(longHandlePushPull * 0.085, -0.095, 0.095)
             : 0;
         const longHandleProcSpineTotal =
           longHandleSpineBaseLean + longHandleSpineOscLean + rollerActiveSpineOsc;
@@ -30209,7 +30029,7 @@ void main() {`
                   );
                 }
                 // Orienta levemente o cabo para o centro à frente do tronco mantendo a lâmina/rolo 100% horizontal acima do piso (Y > 0)
-                const strokeTilt = -longHandlePushPull * 0.04;
+                paulaoGroup.userData.__lmPolePush = longHandlePushPull; const strokeTilt = longHandlePushPull >= 0 ? -longHandlePushPull * 0.11 : -longHandlePushPull * 0.03;
                 glbVerticalYawQuat.setFromAxisAngle(WORLD_AXIS_Y, 0.12);
                 glbTargetWorldQuat.multiply(glbVerticalYawQuat);
                 glbTempQuatD.setFromAxisAngle(WORLD_AXIS_X, -0.72 + strokeTilt);
@@ -30895,7 +30715,163 @@ void main() {`
         }
       }
 
-      // Passo final do frame (após updateMatrixWorld do objeto, mixer.update(dt) e poses procedurais):
+      // #region PAULAO_LIVE_MOTION_SUITE
+        if (glbProceduralRig && !isUniversalLivePreview && !frozenPoseId) {
+          const ud = paulaoGroup.userData;
+          const dtSafe = Math.max(animDt, 0.008);
+          const curX = paulaoGroup.position.x;
+          const curZ = paulaoGroup.position.z;
+          const prevX = ud.__lmPrevX === undefined ? curX : Number(ud.__lmPrevX);
+          const prevZ = ud.__lmPrevZ === undefined ? curZ : Number(ud.__lmPrevZ);
+          ud.__lmPrevX = curX;
+          ud.__lmPrevZ = curZ;
+          const moveSpeed = Math.hypot(curX - prevX, curZ - prevZ) / dtSafe;
+          const isMovingNow = moveSpeed > 0.12 || Boolean(ud.isMoving);
+
+          const curYaw = paulaoGroup.rotation.y;
+          const prevYaw = ud.__lmPrevYaw === undefined ? curYaw : Number(ud.__lmPrevYaw);
+          ud.__lmPrevYaw = curYaw;
+          let dYaw = curYaw - prevYaw;
+          if (dYaw > Math.PI) dYaw -= Math.PI * 2;
+          else if (dYaw < -Math.PI) dYaw += Math.PI * 2;
+          const rawTurn = THREE.MathUtils.clamp(dYaw / dtSafe, -4.5, 4.5);
+          const turnSmooth = THREE.MathUtils.lerp(
+            Number(ud.__lmTurn || 0),
+            isMovingNow ? rawTurn : 0,
+            THREE.MathUtils.clamp(animDt * 9.0, 0, 1)
+          );
+          ud.__lmTurn = turnSmooth;
+
+          const toolTag = String(ud.equippedItemId || ud.currentTool || ud.activeTool || '');
+          const isHeavy = /balde|bucket|resina|catalis|primer|aspirador|galao|recipient|mixer|misturador/i.test(toolTag);
+          const isLongSweep = /rodo|rolo|roller|squeegee|aspirador|vacuum/i.test(toolTag);
+          const isTrowel = /desempenadeira|trowel|espatula/i.test(toolTag);
+          const isVibe = /lixadeira|sander|mixer|misturador/i.test(toolTag);
+          const isHeatGun = /soprador|heatgun|termico/i.test(toolTag);
+
+          const idleW = THREE.MathUtils.clamp(Number(ud.__lmIdleW || 0) + (isMovingNow ? -animDt * 5.0 : animDt * 2.8), 0, 1);
+          const walkW = THREE.MathUtils.clamp(Number(ud.__lmWalkW || 0) + (isMovingNow ? animDt * 5.5 : -animDt * 6.5), 0, 1);
+          const workActive = (isLongSweep || isTrowel || isVibe || isHeatGun) && (isMovingNow || isVibe || isHeatGun || isTrowel);
+          const workW = THREE.MathUtils.clamp(Number(ud.__lmWorkW || 0) + (workActive ? animDt * 5.0 : -animDt * 6.0), 0, 1);
+          ud.__lmIdleW = idleW;
+          ud.__lmWalkW = walkW;
+          ud.__lmWorkW = workW;
+
+          const t = Number(ud.__lmTime || 0) + animDt;
+          ud.__lmTime = t > 6283.185 ? t - 6283.185 : t;
+
+          const isPoleTool = /rodo|rolo|roller|squeegee/i.test(toolTag);
+          const poleW = THREE.MathUtils.clamp(Number(ud.__lmPoleW || 0) + (isPoleTool ? animDt * 5.0 : -animDt * 6.0), 0, 1);
+          ud.__lmPoleW = poleW;
+          let hipY = 0, hipZ = 0;
+          let spX = 0, spY = 0, spZ = 0;
+          let sp1X = 0, sp1Y = 0, sp1Z = 0;
+          let sp2X = 0, sp2Y = 0;
+          let shL = 0, shR = 0;
+          let nkX = 0, nkY = 0;
+          let hdX = 0, hdY = 0, hdZ = 0;
+
+          if (idleW > 0.001) {
+            const br = Math.sin(t * 1.75) + Math.sin(t * 3.5 - 0.6) * 0.16;
+            const sw = Math.sin(t * 0.52);
+            const ly = Math.sin(t * 0.42) * 0.55 + Math.sin(t * 0.91 + 1.1) * 0.45;
+            const lp = Math.sin(t * 0.58 + 0.4) * 0.6 + Math.sin(t * 1.15) * 0.4;
+            spX += br * 0.026 * idleW;
+            spY += sw * 0.028 * idleW;
+            spZ += sw * 0.034 * idleW;
+            sp1X += -br * 0.046 * idleW;
+            sp2X += -br * 0.036 * idleW;
+            shL += br * 0.052 * idleW;
+            shR += -br * 0.052 * idleW;
+            nkX += lp * 0.046 * idleW;
+            nkY += ly * 0.105 * idleW;
+            hdX += (lp * 0.064 - br * 0.015) * idleW;
+            hdY += ly * 0.185 * idleW;
+            hdZ += Math.sin(t * 0.34) * 0.042 * idleW;
+          }
+
+          if (walkW > 0.001) {
+            const wt = Number(ud.__lmWalkT || 0) + animDt * (isHeavy ? 6.4 : 7.8);
+            ud.__lmWalkT = wt > 6283.185 ? wt - 6283.185 : wt;
+            const st = Math.sin(wt);
+            const bn = Math.sin(wt * 2.0);
+            const bank = THREE.MathUtils.clamp(-turnSmooth * 0.072, -0.21, 0.21);
+            const lean = isHeavy ? 0.11 : 0.055;
+            const tw = isHeavy ? 0.048 : 0.082;
+            spX += (lean + bn * 0.024) * walkW;
+            spY += st * tw * walkW;
+            spZ += (bank * 0.65 + st * (isHeavy ? 0.052 : 0.038)) * walkW;
+            sp1X += (lean * 0.45 - bn * 0.014) * walkW;
+            sp1Y += -st * tw * 0.55 * walkW;
+            sp1Z += bank * 0.45 * walkW;
+            sp2Y += -st * tw * 0.45 * walkW;
+            shL += (st * 0.058 - (isHeavy ? 0.055 : 0)) * walkW;
+            shR += (-st * 0.058 + (isHeavy ? 0.055 : 0)) * walkW;
+            hdX += (-lean * 0.55 + bn * 0.016) * walkW;
+            hdY += THREE.MathUtils.clamp(turnSmooth * 0.105, -0.25, 0.25) * walkW;
+            hdZ += -bank * 0.35 * walkW;
+          }
+
+          if (workW > 0.001) {
+            if (isLongSweep) {
+              const s = Math.sin(t * 4.4);
+              spX += (0.06 + s * 0.048) * workW;
+              spY += s * 0.075 * workW;
+              shL += s * 0.062 * workW;
+              shR += -s * 0.062 * workW;
+              hdX += (0.08 - s * 0.02) * workW;
+              hdY += s * 0.055 * workW;
+            } else if (isTrowel) {
+              const a = Math.sin(t * 4.0);
+              spX += 0.07 * workW;
+              spY += a * 0.11 * workW;
+              spZ += a * 0.048 * workW;
+              shR += (-0.035 + a * 0.075) * workW;
+              shL += (0.02 - a * 0.035) * workW;
+              hdX += 0.095 * workW;
+              hdY += a * 0.095 * workW;
+            } else if (isVibe) {
+              const v = Math.sin(t * 48.0) * 0.016 + Math.sin(t * 65.0) * 0.009;
+              const swp = Math.sin(t * 2.5);
+              spX += (0.055 + v * 0.5) * workW;
+              spY += swp * 0.055 * workW;
+              shL += v * workW;
+              shR += -v * workW;
+              hdX += 0.07 * workW;
+              hdY += swp * 0.048 * workW;
+            } else if (isHeatGun) {
+              const f = Math.sin(t * 2.7);
+              spX += 0.05 * workW;
+              spY += f * 0.105 * workW;
+              shR += f * 0.052 * workW;
+              hdX += 0.09 * workW;
+              hdY += f * 0.13 * workW;
+            }
+          }
+
+          if (poleW > 0.001) {
+            const pPush = Number(ud.__lmPolePush || 0);
+            const pPull = Math.max(0, -pPush);
+            hipY += (0.34 - pPush * 0.12 + pPull * 0.10) * poleW;
+            hipZ += (pPush * 0.035) * poleW;
+            spY += (-0.11 + pPush * 0.08 - pPull * 0.08) * poleW;
+            spX += (-pPull * 0.05) * poleW;
+            shR += (-0.06 - pPull * 0.12) * poleW;
+            hdY += (-0.21 + pPush * 0.04) * poleW;
+          }
+
+          if (glbProceduralRig.hips && (hipY !== 0 || hipZ !== 0)) applyAdditiveCharacterDelta(glbProceduralRig.hips, 0, hipY, hipZ);
+          if (glbProceduralRig.spine) applyAdditiveCharacterDelta(glbProceduralRig.spine, spX, spY, spZ);
+          if (glbProceduralRig.spine1) applyAdditiveCharacterDelta(glbProceduralRig.spine1, sp1X, sp1Y, sp1Z);
+          if (glbProceduralRig.spine2) applyAdditiveCharacterDelta(glbProceduralRig.spine2, sp2X, sp2Y, 0);
+          if (glbProceduralRig.leftShoulder) applyAdditiveCharacterDelta(glbProceduralRig.leftShoulder, 0, 0, shL);
+          if (glbProceduralRig.rightShoulder) applyAdditiveCharacterDelta(glbProceduralRig.rightShoulder, 0, 0, shR);
+          if (glbProceduralRig.neck) applyAdditiveCharacterDelta(glbProceduralRig.neck, nkX, nkY, 0);
+          if (glbProceduralRig.head) applyAdditiveCharacterDelta(glbProceduralRig.head, hdX, hdY, hdZ);
+        }
+        // #endregion PAULAO_LIVE_MOTION_SUITE
+
+        // Passo final do frame (após updateMatrixWorld do objeto, mixer.update(dt) e poses procedurais):
       // 1) aplica postura/offset do F9 + trava absoluta das solas das botas em y = 0 (finaliza altura dos ombros)
       // 2) aplica exclusivamente a pose calibrada travada do estado ativo (pushing_workbench / pulling_workbench /
       //    pushing_toolbox / holding_mixer) usando âncoras persistentes handAnchorL/handAnchorR e roll em 3 ossos
