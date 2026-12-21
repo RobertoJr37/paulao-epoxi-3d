@@ -356,6 +356,8 @@ import {
   shouldTickPotLife,
   stepMixerRpm,
   stepPotLifeCountdown,
+  calculateTecnopoxiBatchPlan,
+  checkExothermicBatchOverload,
   stepScalePour,
   type DoublePottingAnimPhaseState,
   type MixerRpmStepResult,
@@ -10864,10 +10866,10 @@ export class WorkstationManager {
   private hasReceivedConsumableStatus: boolean = false;
   private isPrimerAppliedForStage4: boolean = false;
   // #endregion
-  private targetResinLevel: number = 10.7;
-  private targetCatalystLevel: number = 5.3;
-  private targetTotalLevel: number = 16.0;
-  private batchTargetKg: number = 16.0;
+  private targetResinLevel: number = 3.34;
+  private targetCatalystLevel: number = 1.66;
+  private targetTotalLevel: number = 5.0;
+  private batchTargetKg: number = 5.0;
   private measuredAreaM2: number | null = null;
   private thicknessMm: 1 | 2 = 1;
   private scaleTareOffsetKg: number = 0;
@@ -24976,7 +24978,19 @@ export class WorkstationManager {
       displayKg: st.displayKg,
       targetKg: displayModel.targetKg,
       isTared: st.isTared,
-      stepLabel: displayModel.stepLabel,
+      stepLabel: (() => {
+        if (checkExothermicBatchOverload(st.displayKg, 'real_job')) {
+          return 'ALERTA EXOTERMICO (>5kg) - FRACIONE';
+        }
+        const areaM2 = this.measuredAreaM2 ?? 0;
+        if (areaM2 > 0) {
+          const plan = calculateTecnopoxiBatchPlan(areaM2, 'topcoat');
+          if (plan.batchCount > 1) {
+            return displayModel.stepLabel + " | " + plan.batchCount + "x " + plan.kgPerBatch.toFixed(1) + "kg";
+          }
+        }
+        return displayModel.stepLabel;
+      })(),
       thicknessMm: st.thicknessMm,
       grossKg: st.grossKg,
       resinKg: displayModel.effectiveResinKg,

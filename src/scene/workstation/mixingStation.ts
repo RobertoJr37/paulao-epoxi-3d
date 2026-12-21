@@ -28,8 +28,8 @@ import {
 // #region Constants & Pure Types
 
 export const MIXING_RATIO_RESIN_FRACTION = 2 / 3;
-export const MIXING_BATCH_STANDARD_MIN_KG = 15;
-export const MIXING_BATCH_MAX_KG = 20;
+export const MIXING_BATCH_STANDARD_MIN_KG = 1.5;
+export const MIXING_BATCH_MAX_KG = 5.0;
 export const MIXING_BATCH_MEASURED_MIN_KG = 0.06;
 export const MIXING_DOSAGE_MEASURED_MIN_KG = 0.01;
 export const DIRTY_BUCKET_RESIDUAL_KG = 0.6;
@@ -59,8 +59,8 @@ export const MIXER_GUIDED_RPM = 0.68;
 export const POUR_INERTIA_RESIDUAL_KG = 0.10;
 export const ACCURACY_PERFECT_TOLERANCE_PCT = 3.5;
 export const ACCURACY_MAX_TOLERANCE_PCT = 10.0;
-export const GUIDED_TARGET_RESIN_KG = 7.40;
-export const GUIDED_TARGET_HARDENER_KG = 3.70;
+export const GUIDED_TARGET_RESIN_KG = 3.34;
+export const GUIDED_TARGET_HARDENER_KG = 1.66;
 
 export interface MixingStationRealismState {
   realismMode: RealismMode;
@@ -887,7 +887,7 @@ export function computeDosageTargets2to1(
     : MIXING_BATCH_STANDARD_MIN_KG;
   const decimals = hasMeasuredScaleOverride ? 3 : 2;
   const totalKg = Number(
-    clampNumber(rawTotal > 0 ? rawTotal : 18, minClamp, MIXING_BATCH_MAX_KG).toFixed(decimals)
+    clampNumber(rawTotal > 0 ? rawTotal : 5.0, minClamp, MIXING_BATCH_MAX_KG).toFixed(decimals)
   );
   const resinKg = Number((totalKg * MIXING_RATIO_RESIN_FRACTION).toFixed(decimals));
   const catalystKg = Number(Math.max(0.001, totalKg - resinKg).toFixed(decimals));
@@ -901,7 +901,7 @@ export function computeThicknessBatchTargetKg(mm: 1 | 2): {
   const normalized: 1 | 2 = mm === 2 ? 2 : 1;
   return {
     thicknessMm: normalized,
-    nextBatchKg: normalized === 2 ? 20 : 18,
+    nextBatchKg: normalized === 2 ? 5.0 : 4.5,
   };
 }
 
