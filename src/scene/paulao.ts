@@ -25005,6 +25005,188 @@ void main() {`
         if (isCleanIndepTwoHandsClipPose) {
           applyCleanTwoHandCalibrationPreBaseline(!allowUprightGaitAdvance);
         }
+        // #region PAULAO_LIVE_IDLE_PROCEDURAL
+        if (glbProceduralRig && !isUniversalLivePreview && !frozenPoseId) {
+          const idleMoving = Boolean(paulaoGroup.userData.isMoving);
+          const prevIdleBlend = Number(paulaoGroup.userData.__liveIdleBlend || 0);
+          const nextIdleBlend = THREE.MathUtils.clamp(
+            prevIdleBlend + (idleMoving ? -animDt * 5.0 : animDt * 2.4),
+            0,
+            1
+          );
+          paulaoGroup.userData.__liveIdleBlend = nextIdleBlend;
+          const idleT = Number(paulaoGroup.userData.__liveIdleTime || 0) + animDt;
+          paulaoGroup.userData.__liveIdleTime = idleT > 6283.185 ? idleT - 6283.185 : idleT;
+
+          if (nextIdleBlend > 0.001) {
+            const w = nextIdleBlend;
+            const breath = Math.sin(idleT * 1.55) + Math.sin(idleT * 3.1 - 0.6) * 0.16;
+            const sway = Math.sin(idleT * 0.44);
+            const lookYaw =
+              Math.sin(idleT * 0.37) * 0.55 + Math.sin(idleT * 0.83 + 1.1) * 0.45;
+            const lookPitch =
+              Math.sin(idleT * 0.51 + 0.4) * 0.6 + Math.sin(idleT * 1.07) * 0.4;
+
+            if (glbProceduralRig.spine) {
+              applyAdditiveCharacterDelta(
+                glbProceduralRig.spine,
+                breath * 0.012 * w,
+                sway * 0.014 * w,
+                sway * 0.018 * w
+              );
+            }
+            if (glbProceduralRig.spine1) {
+              applyAdditiveCharacterDelta(
+                glbProceduralRig.spine1,
+                -breath * 0.022 * w,
+                0,
+                0
+              );
+            }
+            if (glbProceduralRig.spine2) {
+              applyAdditiveCharacterDelta(
+                glbProceduralRig.spine2,
+                -breath * 0.018 * w,
+                0,
+                0
+              );
+            }
+            if (glbProceduralRig.leftShoulder) {
+              applyAdditiveCharacterDelta(
+                glbProceduralRig.leftShoulder,
+                0,
+                0,
+                breath * 0.024 * w
+              );
+            }
+            if (glbProceduralRig.rightShoulder) {
+              applyAdditiveCharacterDelta(
+                glbProceduralRig.rightShoulder,
+                0,
+                0,
+                -breath * 0.024 * w
+              );
+            }
+            if (glbProceduralRig.neck) {
+              applyAdditiveCharacterDelta(
+                glbProceduralRig.neck,
+                lookPitch * 0.022 * w,
+                lookYaw * 0.055 * w,
+                0
+              );
+            }
+            if (glbProceduralRig.head) {
+              applyAdditiveCharacterDelta(
+                glbProceduralRig.head,
+                (lookPitch * 0.032 - breath * 0.008) * w,
+                lookYaw * 0.095 * w,
+                Math.sin(idleT * 0.29) * 0.026 * w
+              );
+            }
+          }
+        }
+        // #endregion PAULAO_LIVE_IDLE_PROCEDURAL
+        // #region PAULAO_NATURAL_WALK_GAIT
+        if (glbProceduralRig && !isUniversalLivePreview && !frozenPoseId) {
+          const walkMoving =
+            Boolean(paulaoGroup.userData.isMoving) && !isUprightLocomotionBlockedByCrouch;
+          const prevWalkBlend = Number(paulaoGroup.userData.__liveWalkBlend || 0);
+          const nextWalkBlend = THREE.MathUtils.clamp(
+            prevWalkBlend + (walkMoving ? animDt * 5.5 : -animDt * 6.5),
+            0,
+            1
+          );
+          paulaoGroup.userData.__liveWalkBlend = nextWalkBlend;
+
+          const curYaw = paulaoGroup.rotation.y;
+          const prevYaw =
+            paulaoGroup.userData.__liveWalkPrevYaw === undefined
+              ? curYaw
+              : Number(paulaoGroup.userData.__liveWalkPrevYaw);
+          paulaoGroup.userData.__liveWalkPrevYaw = curYaw;
+          let dYaw = curYaw - prevYaw;
+          if (dYaw > Math.PI) dYaw -= Math.PI * 2;
+          else if (dYaw < -Math.PI) dYaw += Math.PI * 2;
+          const rawTurnRate = THREE.MathUtils.clamp(dYaw / Math.max(animDt, 0.008), -4.5, 4.5);
+          const prevTurnSmooth = Number(paulaoGroup.userData.__liveWalkTurnSmooth || 0);
+          const turnSmooth = THREE.MathUtils.lerp(
+            prevTurnSmooth,
+            walkMoving ? rawTurnRate : 0,
+            THREE.MathUtils.clamp(animDt * 9.0, 0, 1)
+          );
+          paulaoGroup.userData.__liveWalkTurnSmooth = turnSmooth;
+
+          if (nextWalkBlend > 0.001) {
+            const eqTag = String(
+              paulaoGroup.userData.equippedItemId || paulaoGroup.userData.currentTool || ''
+            );
+            const isHeavyCarry =
+              /balde|bucket|resina|catalis|primer|aspirador|galao|recipient|mixer|misturador/i.test(
+                eqTag
+              );
+            const strideSpeed = isHeavyCarry ? 6.4 : 7.6;
+            const walkT = Number(paulaoGroup.userData.__liveWalkTime || 0) + animDt * strideSpeed;
+            paulaoGroup.userData.__liveWalkTime = walkT > 6283.185 ? walkT - 6283.185 : walkT;
+
+            const w = nextWalkBlend;
+            const stepSin = Math.sin(walkT);
+            const bounceSin = Math.sin(walkT * 2.0);
+            const bankRoll = THREE.MathUtils.clamp(-turnSmooth * 0.048, -0.14, 0.14);
+            const forwardLean = isHeavyCarry ? 0.078 : 0.036;
+            const twistScale = isHeavyCarry ? 0.022 : 0.042;
+            const swayRoll = stepSin * (isHeavyCarry ? 0.032 : 0.02);
+
+            if (glbProceduralRig.spine) {
+              applyAdditiveCharacterDelta(
+                glbProceduralRig.spine,
+                (forwardLean + bounceSin * 0.012) * w,
+                stepSin * twistScale * w,
+                (bankRoll * 0.65 + swayRoll) * w
+              );
+            }
+            if (glbProceduralRig.spine1) {
+              applyAdditiveCharacterDelta(
+                glbProceduralRig.spine1,
+                (forwardLean * 0.45 - bounceSin * 0.008) * w,
+                -stepSin * twistScale * 0.55 * w,
+                bankRoll * 0.45 * w
+              );
+            }
+            if (glbProceduralRig.spine2) {
+              applyAdditiveCharacterDelta(
+                glbProceduralRig.spine2,
+                -bounceSin * 0.006 * w,
+                -stepSin * twistScale * 0.45 * w,
+                0
+              );
+            }
+            if (glbProceduralRig.leftShoulder) {
+              applyAdditiveCharacterDelta(
+                glbProceduralRig.leftShoulder,
+                0,
+                0,
+                (stepSin * 0.028 - (isHeavyCarry ? 0.035 : 0)) * w
+              );
+            }
+            if (glbProceduralRig.rightShoulder) {
+              applyAdditiveCharacterDelta(
+                glbProceduralRig.rightShoulder,
+                0,
+                0,
+                (-stepSin * 0.028 + (isHeavyCarry ? 0.035 : 0)) * w
+              );
+            }
+            if (glbProceduralRig.head) {
+              applyAdditiveCharacterDelta(
+                glbProceduralRig.head,
+                (-forwardLean * 0.55 + bounceSin * 0.009) * w,
+                THREE.MathUtils.clamp(turnSmooth * 0.065, -0.18, 0.18) * w,
+                -bankRoll * 0.35 * w
+              );
+            }
+          }
+        }
+        // #endregion PAULAO_NATURAL_WALK_GAIT
 
         // Ciclo real de passos laterais (Strafe Esquerda/Direita) aplicado ESTRITAMENTE APÓS mixer.update(dt)
         if (
