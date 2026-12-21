@@ -24462,7 +24462,7 @@ export class WorkstationManager {
           (this.mixingBucketGroup.userData?.liquidMesh as THREE.Mesh | undefined) ||
           (this.mixingBucketGroup.getObjectByName?.('liquidMesh') as THREE.Mesh | undefined);
         if (liqMesh) {
-          const safeTotal = Math.max(10, this.targetTotalLevel);
+          const safeTotal = Math.max(5, Math.min(5, this.targetTotalLevel));
           const propScaleY = THREE.MathUtils.clamp((actualWeight / safeTotal) * 0.80, 0.02, 0.94);
           liqMesh.visible = true;
           liqMesh.scale.set(1, propScaleY, 1);
