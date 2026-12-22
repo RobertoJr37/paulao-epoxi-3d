@@ -48919,7 +48919,7 @@ export class WorkstationManager {
         <div class="w-full flex flex-col gap-2 px-3 py-2.5 rounded-xl bg-slate-950/95 border border-emerald-500/35 shadow-2xl">
           <div class="flex flex-col gap-1 w-full">${stepChips}</div>
           <div class="flex flex-col gap-1">
-            <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-400 leading-tight">${stageTitle}</span>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-400 leading-tight">${this.isFloorEpoxyPoured ? 'ETAPA 5 - APLICACAO NO PISO' : stageTitle}</span>
             <span class="text-xs text-white font-mono font-semibold">
               ${
                 this.contextualMixingStage === 'stage_4_mix_and_double_pot'
