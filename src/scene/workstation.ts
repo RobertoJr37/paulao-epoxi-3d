@@ -24764,10 +24764,10 @@ export class WorkstationManager {
     if (inertiaAdded > 0) {
       if (isHardener) {
         consumeActiveGallon(this.logisticsState, 'B', inertiaAdded);
-        this.catalystLevel = pourRes.nextWeight;
+        this.catalystLevel = Math.min(5 - this.resinLevel, Math.max(0, pourRes.nextWeight));
       } else {
         consumeActiveGallon(this.logisticsState, 'A', inertiaAdded);
-        this.resinLevel = pourRes.nextWeight;
+        this.resinLevel = Math.min(5, Math.max(0, pourRes.nextWeight));
       }
       this.dosageGraduatedLevel = this.resinLevel + this.catalystLevel;
       this.totalLevel = this.dosageGraduatedLevel;
@@ -24855,7 +24855,7 @@ export class WorkstationManager {
       isScaleTared: this.isScaleTared,
       scaleTareOffsetKg: this.scaleTareOffsetKg,
     });
-    this.currentScaleGrossKg = snapshot.grossKg;
+    this.currentScaleGrossKg = Math.min(5, Math.max(0, snapshot.grossKg));
     const realismMode = getRealismMode();
     const mixerRpmPct = Number((getMixerRpm() * 100).toFixed(1));
     const mixerBubbleScore = getMixerBubbleScore();
@@ -48070,7 +48070,7 @@ export class WorkstationManager {
             const stepKg = Math.max(0, nextResin - this.resinLevel);
             if (stepKg > 0) {
               consumeActiveGallon(this.logisticsState, 'A', stepKg);
-              this.resinLevel = nextResin;
+              this.resinLevel = Math.min(5, Math.max(0, nextResin));
               this.dosageGraduatedLevel = this.resinLevel + this.catalystLevel;
               this.totalLevel = this.dosageGraduatedLevel;
               if (this.resinLevel > 0.05) {
