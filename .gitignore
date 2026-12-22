@@ -8,3 +8,13 @@ coverage/
 !.env.example
 
 .vercel
+
+# Android Play Store Signing
+android/keystore.properties
+*.jks
+*.keystore
+
+# Android Builds (fora do Git)
+apks-19-12/
+*.apk
+*.aab

@@ -716,7 +716,24 @@ export type MixingPigmentId =
   | 'pigment_gray'
   | 'pigment_black'
   | 'pigment_beige'
-  | 'pigment_metallic';
+  | 'pigment_metallic'
+  | 'ral_1013'
+  | 'ral_1015'
+  | 'ral_1028'
+  | 'ral_5005'
+  | 'ral_5012'
+  | 'ral_7021'
+  | 'ral_7031'
+  | 'ral_7044'
+  | 'smartmix_tiffany'
+  | 'smartmix_cimento'
+  | 'metallic_gold'
+  | 'metallic_copper'
+  | 'metallic_silver'
+  | 'metallic_pearl'
+  | 'glitter_silver'
+  | 'glitter_gold'
+  | 'glitter_holographic';
 
 export interface MixingPigmentOption {
   id: MixingPigmentId;
@@ -727,6 +744,8 @@ export interface MixingPigmentOption {
   mode: 'crystal' | 'dye' | 'solid' | 'metallic';
   category: 'crystal' | 'dye' | 'pigment';
   defaultPct: number;
+  ralCode?: string;
+  smartMixLine?: 'ral' | 'metallic' | 'glitter';
 }
 
 export const MIXING_PIGMENT_OPTIONS: MixingPigmentOption[] = [
@@ -819,6 +838,201 @@ export const MIXING_PIGMENT_OPTIONS: MixingPigmentOption[] = [
     mode: 'metallic',
     category: 'pigment',
     defaultPct: 2.5,
+  },
+  {
+    id: 'ral_1013',
+    label: 'Branco Perola (RAL 1013)',
+    shortLabel: 'RAL 1013',
+    colorHex: '#e3d9c6',
+    swatchCss: '#e3d9c6',
+    mode: 'solid',
+    category: 'pigment',
+    defaultPct: 3.0,
+    ralCode: 'RAL 1013',
+    smartMixLine: 'ral',
+  },
+  {
+    id: 'ral_1015',
+    label: 'Marfim Claro (RAL 1015)',
+    shortLabel: 'RAL 1015',
+    colorHex: '#e6d2b5',
+    swatchCss: '#e6d2b5',
+    mode: 'solid',
+    category: 'pigment',
+    defaultPct: 3.0,
+    ralCode: 'RAL 1015',
+    smartMixLine: 'ral',
+  },
+  {
+    id: 'ral_1028',
+    label: 'Amarelo Melao (RAL 1028)',
+    shortLabel: 'RAL 1028',
+    colorHex: '#f59f00',
+    swatchCss: '#f59f00',
+    mode: 'solid',
+    category: 'pigment',
+    defaultPct: 3.0,
+    ralCode: 'RAL 1028',
+    smartMixLine: 'ral',
+  },
+  {
+    id: 'ral_5005',
+    label: 'Azul Sinal (RAL 5005)',
+    shortLabel: 'RAL 5005',
+    colorHex: '#005387',
+    swatchCss: '#005387',
+    mode: 'solid',
+    category: 'pigment',
+    defaultPct: 3.0,
+    ralCode: 'RAL 5005',
+    smartMixLine: 'ral',
+  },
+  {
+    id: 'ral_5012',
+    label: 'Azul Claro (RAL 5012)',
+    shortLabel: 'RAL 5012',
+    colorHex: '#0089b6',
+    swatchCss: '#0089b6',
+    mode: 'solid',
+    category: 'pigment',
+    defaultPct: 3.0,
+    ralCode: 'RAL 5012',
+    smartMixLine: 'ral',
+  },
+  {
+    id: 'ral_7021',
+    label: 'Cinza Escuro (RAL 7021)',
+    shortLabel: 'RAL 7021',
+    colorHex: '#2f3234',
+    swatchCss: '#2f3234',
+    mode: 'solid',
+    category: 'pigment',
+    defaultPct: 3.0,
+    ralCode: 'RAL 7021',
+    smartMixLine: 'ral',
+  },
+  {
+    id: 'ral_7031',
+    label: 'Cinza Azulado (RAL 7031)',
+    shortLabel: 'RAL 7031',
+    colorHex: '#5b686d',
+    swatchCss: '#5b686d',
+    mode: 'solid',
+    category: 'pigment',
+    defaultPct: 3.0,
+    ralCode: 'RAL 7031',
+    smartMixLine: 'ral',
+  },
+  {
+    id: 'ral_7044',
+    label: 'Cinza Seda (RAL 7044)',
+    shortLabel: 'RAL 7044',
+    colorHex: '#b8b799',
+    swatchCss: '#b8b799',
+    mode: 'solid',
+    category: 'pigment',
+    defaultPct: 3.0,
+    ralCode: 'RAL 7044',
+    smartMixLine: 'ral',
+  },
+  {
+    id: 'smartmix_tiffany',
+    label: 'Verde Tiffany (SmartMix)',
+    shortLabel: 'Tiffany',
+    colorHex: '#0abab5',
+    swatchCss: '#0abab5',
+    mode: 'solid',
+    category: 'pigment',
+    defaultPct: 3.0,
+    smartMixLine: 'ral',
+  },
+  {
+    id: 'smartmix_cimento',
+    label: 'Cinza Cimento (SmartMix)',
+    shortLabel: 'Cimento',
+    colorHex: '#8e918f',
+    swatchCss: '#8e918f',
+    mode: 'solid',
+    category: 'pigment',
+    defaultPct: 3.0,
+    smartMixLine: 'ral',
+  },
+  {
+    id: 'metallic_gold',
+    label: 'Ouro Rico Metalico',
+    shortLabel: 'Ouro Rico',
+    colorHex: '#d4af37',
+    swatchCss: 'linear-gradient(135deg, #f7e27c 0%, #d4af37 50%, #996515 100%)',
+    mode: 'metallic',
+    category: 'pigment',
+    defaultPct: 2.5,
+    smartMixLine: 'metallic',
+  },
+  {
+    id: 'metallic_copper',
+    label: 'Cobre Metalico',
+    shortLabel: 'Cobre',
+    colorHex: '#b87333',
+    swatchCss: 'linear-gradient(135deg, #e59866 0%, #b87333 50%, #6e3b17 100%)',
+    mode: 'metallic',
+    category: 'pigment',
+    defaultPct: 2.5,
+    smartMixLine: 'metallic',
+  },
+  {
+    id: 'metallic_silver',
+    label: 'Prata Metalico',
+    shortLabel: 'Prata',
+    colorHex: '#cbd5e1',
+    swatchCss: 'linear-gradient(135deg, #f8fafc 0%, #cbd5e1 50%, #64748b 100%)',
+    mode: 'metallic',
+    category: 'pigment',
+    defaultPct: 2.5,
+    smartMixLine: 'metallic',
+  },
+  {
+    id: 'metallic_pearl',
+    label: 'Perola Branca Metalica',
+    shortLabel: 'Perola',
+    colorHex: '#f3f1eb',
+    swatchCss: 'linear-gradient(135deg, #ffffff 0%, #f3f1eb 55%, #d6d3cb 100%)',
+    mode: 'metallic',
+    category: 'pigment',
+    defaultPct: 2.5,
+    smartMixLine: 'metallic',
+  },
+  {
+    id: 'glitter_silver',
+    label: 'Glitter Prata SmartMix',
+    shortLabel: 'Glit Prata',
+    colorHex: '#e2e8f0',
+    swatchCss: 'radial-gradient(circle at 30% 30%, #ffffff 0%, #cbd5e1 45%, #475569 100%)',
+    mode: 'metallic',
+    category: 'pigment',
+    defaultPct: 1.5,
+    smartMixLine: 'glitter',
+  },
+  {
+    id: 'glitter_gold',
+    label: 'Glitter Dourado SmartMix',
+    shortLabel: 'Glit Ouro',
+    colorHex: '#fbbf24',
+    swatchCss: 'radial-gradient(circle at 30% 30%, #fef08a 0%, #fbbf24 50%, #92400e 100%)',
+    mode: 'metallic',
+    category: 'pigment',
+    defaultPct: 1.5,
+    smartMixLine: 'glitter',
+  },
+  {
+    id: 'glitter_holographic',
+    label: 'Glitter Holografico SmartMix',
+    shortLabel: 'Glit Holo',
+    colorHex: '#a855f7',
+    swatchCss: 'linear-gradient(135deg, #f472b6 0%, #38bdf8 35%, #a855f7 70%, #facc15 100%)',
+    mode: 'metallic',
+    category: 'pigment',
+    defaultPct: 1.5,
+    smartMixLine: 'glitter',
   },
 ];
 

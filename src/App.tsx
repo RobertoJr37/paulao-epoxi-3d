@@ -2048,9 +2048,15 @@ export function App() {
       const saved = window.localStorage.getItem('porcelanato3d_graphics_quality');
       if (saved === 'high' || saved === 'medium' || saved === 'low') return saved;
     } catch {
-      // Fallback para alta qualidade
+      // Fallback seguro
     }
-    return 'high';
+    // #region MOBILE_DEFAULT_LOW_QUALITY
+    const isMobileDevice =
+      (typeof navigator !== 'undefined' &&
+        /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent || '')) ||
+      window.innerWidth <= 920;
+    return isMobileDevice ? 'low' : 'high';
+    // #endregion MOBILE_DEFAULT_LOW_QUALITY
   });
 
   // Environment & Substrate States
@@ -4947,6 +4953,7 @@ export function App() {
     ) {
       return;
     }
+    let lastScaleHudSig = '';
     const intervalId = window.setInterval(() => {
       const eng = engineRef.current as
         | (SceneEngine & {
@@ -4964,6 +4971,11 @@ export function App() {
           })
         | null;
       const snap = eng?.getScaleState?.();
+      const nextScaleHudSig = snap
+        ? `${snap.isBucketOnScale ? 1 : 0}|${Math.round((snap.displayKg ?? 0) * 100)}|${snap.isPouring ? 1 : 0}|${snap.isMixing ? 1 : 0}|${snap.dosageZone ?? ''}|${Math.round(snap.pourAccuracyScore ?? 0)}|${Math.round(snap.mixerRpmPct ?? 0)}|${Math.round(snap.mixerBubbleScore ?? 0)}|${Math.round(snap.bucketWallScrapedPct ?? 0)}`
+        : 'none';
+      if (nextScaleHudSig === lastScaleHudSig) return;
+      lastScaleHudSig = nextScaleHudSig;
       if (!snap) return;
       const prev = lastRealismScaleHudRef.current;
       const bucketOnScale = Boolean(snap.isBucketOnScale);

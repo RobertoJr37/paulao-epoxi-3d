@@ -356,6 +356,12 @@ import {
   shouldTickPotLife,
   stepMixerRpm,
   stepPotLifeCountdown,
+  canAddPrimerCalcita,
+  resetTecnopoxiV11State,
+  calculateTecnopoxiBatchPlan,
+  type PrimerSystemType,
+  type TecnopoxiV11State,
+  checkExothermicBatchOverload,
   stepScalePour,
   type DoublePottingAnimPhaseState,
   type MixerRpmStepResult,
@@ -10864,10 +10870,10 @@ export class WorkstationManager {
   private hasReceivedConsumableStatus: boolean = false;
   private isPrimerAppliedForStage4: boolean = false;
   // #endregion
-  private targetResinLevel: number = 10.7;
-  private targetCatalystLevel: number = 5.3;
-  private targetTotalLevel: number = 16.0;
-  private batchTargetKg: number = 16.0;
+  private targetResinLevel: number = 3.34;
+  private targetCatalystLevel: number = 1.66;
+  private targetTotalLevel: number = 5.0;
+  private batchTargetKg: number = 5.0;
   private measuredAreaM2: number | null = null;
   private thicknessMm: 1 | 2 = 1;
   private scaleTareOffsetKg: number = 0;
@@ -24456,7 +24462,7 @@ export class WorkstationManager {
           (this.mixingBucketGroup.userData?.liquidMesh as THREE.Mesh | undefined) ||
           (this.mixingBucketGroup.getObjectByName?.('liquidMesh') as THREE.Mesh | undefined);
         if (liqMesh) {
-          const safeTotal = Math.max(10, this.targetTotalLevel);
+          const safeTotal = Math.max(5, Math.min(5, this.targetTotalLevel));
           const propScaleY = THREE.MathUtils.clamp((actualWeight / safeTotal) * 0.80, 0.02, 0.94);
           liqMesh.visible = true;
           liqMesh.scale.set(1, propScaleY, 1);
@@ -24758,10 +24764,10 @@ export class WorkstationManager {
     if (inertiaAdded > 0) {
       if (isHardener) {
         consumeActiveGallon(this.logisticsState, 'B', inertiaAdded);
-        this.catalystLevel = pourRes.nextWeight;
+        this.catalystLevel = Math.min(5 - this.resinLevel, Math.max(0, pourRes.nextWeight));
       } else {
         consumeActiveGallon(this.logisticsState, 'A', inertiaAdded);
-        this.resinLevel = pourRes.nextWeight;
+        this.resinLevel = Math.min(5, Math.max(0, pourRes.nextWeight));
       }
       this.dosageGraduatedLevel = this.resinLevel + this.catalystLevel;
       this.totalLevel = this.dosageGraduatedLevel;
@@ -24780,6 +24786,36 @@ export class WorkstationManager {
         : pourRes.deviationPct <= ACCURACY_MAX_TOLERANCE_PCT
           ? 'amber'
           : 'red';
+  }
+
+  private activePrimerSystem: PrimerSystemType = 'adhesion_promoter';
+  private primerV11State: TecnopoxiV11State = {
+    activeStage: 'primer',
+    primerSystem: 'adhesion_promoter',
+    abHomogenized: false,
+    calcitaAddedPct: 0,
+    potLifeRemainingSec: 1500,
+    exothermicOverloadWarning: false,
+    tapeRemovedWithinLimit: true,
+  };
+
+  public getPrimerSystem(): PrimerSystemType {
+    return this.activePrimerSystem;
+  }
+
+  public setPrimerSystem(system: PrimerSystemType): PrimerSystemType {
+    this.activePrimerSystem = system;
+    resetTecnopoxiV11State('primer');
+    this.primerV11State.activeStage = 'primer';
+    this.primerV11State.primerSystem = system;
+    this.syncDigitalScaleDisplay();
+    return this.activePrimerSystem;
+  }
+
+  public canApplyCalcitaPrimer(): boolean {
+    this.primerV11State.activeStage = 'primer';
+    this.primerV11State.primerSystem = this.activePrimerSystem;
+    return canAddPrimerCalcita(this.primerV11State);
   }
 
   public getScaleState(): {
@@ -24819,7 +24855,7 @@ export class WorkstationManager {
       isScaleTared: this.isScaleTared,
       scaleTareOffsetKg: this.scaleTareOffsetKg,
     });
-    this.currentScaleGrossKg = snapshot.grossKg;
+    this.currentScaleGrossKg = Math.min(5, Math.max(0, snapshot.grossKg));
     const realismMode = getRealismMode();
     const mixerRpmPct = Number((getMixerRpm() * 100).toFixed(1));
     const mixerBubbleScore = getMixerBubbleScore();
@@ -24976,7 +25012,19 @@ export class WorkstationManager {
       displayKg: st.displayKg,
       targetKg: displayModel.targetKg,
       isTared: st.isTared,
-      stepLabel: displayModel.stepLabel,
+      stepLabel: (() => {
+        if (checkExothermicBatchOverload(st.displayKg, 'real_job')) {
+          return 'ALERTA EXOTERMICO (>5kg) - FRACIONE';
+        }
+        const areaM2 = this.measuredAreaM2 ?? 0;
+        if (areaM2 > 0) {
+          const plan = calculateTecnopoxiBatchPlan(areaM2, 'topcoat');
+          if (plan.batchCount > 1) {
+            return displayModel.stepLabel + " | " + plan.batchCount + "x " + plan.kgPerBatch.toFixed(1) + "kg";
+          }
+        }
+        return displayModel.stepLabel;
+      })(),
       thicknessMm: st.thicknessMm,
       grossKg: st.grossKg,
       resinKg: displayModel.effectiveResinKg,
@@ -48022,7 +48070,7 @@ export class WorkstationManager {
             const stepKg = Math.max(0, nextResin - this.resinLevel);
             if (stepKg > 0) {
               consumeActiveGallon(this.logisticsState, 'A', stepKg);
-              this.resinLevel = nextResin;
+              this.resinLevel = Math.min(5, Math.max(0, nextResin));
               this.dosageGraduatedLevel = this.resinLevel + this.catalystLevel;
               this.totalLevel = this.dosageGraduatedLevel;
               if (this.resinLevel > 0.05) {
@@ -48871,7 +48919,7 @@ export class WorkstationManager {
         <div class="w-full flex flex-col gap-2 px-3 py-2.5 rounded-xl bg-slate-950/95 border border-emerald-500/35 shadow-2xl">
           <div class="flex flex-col gap-1 w-full">${stepChips}</div>
           <div class="flex flex-col gap-1">
-            <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-400 leading-tight">${stageTitle}</span>
+            <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-400 leading-tight">${this.isFloorEpoxyPoured ? 'ETAPA 5 - APLICACAO NO PISO' : stageTitle}</span>
             <span class="text-xs text-white font-mono font-semibold">
               ${
                 this.contextualMixingStage === 'stage_4_mix_and_double_pot'

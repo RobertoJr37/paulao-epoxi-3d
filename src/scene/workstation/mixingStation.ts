@@ -28,8 +28,8 @@ import {
 // #region Constants & Pure Types
 
 export const MIXING_RATIO_RESIN_FRACTION = 2 / 3;
-export const MIXING_BATCH_STANDARD_MIN_KG = 15;
-export const MIXING_BATCH_MAX_KG = 20;
+export const MIXING_BATCH_STANDARD_MIN_KG = 1.5;
+export const MIXING_BATCH_MAX_KG = 5.0;
 export const MIXING_BATCH_MEASURED_MIN_KG = 0.06;
 export const MIXING_DOSAGE_MEASURED_MIN_KG = 0.01;
 export const DIRTY_BUCKET_RESIDUAL_KG = 0.6;
@@ -59,8 +59,8 @@ export const MIXER_GUIDED_RPM = 0.68;
 export const POUR_INERTIA_RESIDUAL_KG = 0.10;
 export const ACCURACY_PERFECT_TOLERANCE_PCT = 3.5;
 export const ACCURACY_MAX_TOLERANCE_PCT = 10.0;
-export const GUIDED_TARGET_RESIN_KG = 7.40;
-export const GUIDED_TARGET_HARDENER_KG = 3.70;
+export const GUIDED_TARGET_RESIN_KG = 3.34;
+export const GUIDED_TARGET_HARDENER_KG = 1.66;
 
 export interface MixingStationRealismState {
   realismMode: RealismMode;
@@ -887,7 +887,7 @@ export function computeDosageTargets2to1(
     : MIXING_BATCH_STANDARD_MIN_KG;
   const decimals = hasMeasuredScaleOverride ? 3 : 2;
   const totalKg = Number(
-    clampNumber(rawTotal > 0 ? rawTotal : 18, minClamp, MIXING_BATCH_MAX_KG).toFixed(decimals)
+    clampNumber(rawTotal > 0 ? rawTotal : 5.0, minClamp, MIXING_BATCH_MAX_KG).toFixed(decimals)
   );
   const resinKg = Number((totalKg * MIXING_RATIO_RESIN_FRACTION).toFixed(decimals));
   const catalystKg = Number(Math.max(0.001, totalKg - resinKg).toFixed(decimals));
@@ -901,7 +901,7 @@ export function computeThicknessBatchTargetKg(mm: 1 | 2): {
   const normalized: 1 | 2 = mm === 2 ? 2 : 1;
   return {
     thicknessMm: normalized,
-    nextBatchKg: normalized === 2 ? 20 : 18,
+    nextBatchKg: normalized === 2 ? 5.0 : 4.5,
   };
 }
 
@@ -1668,3 +1668,226 @@ export function getPigmentConfirmationFeedback(
 }
 
 // #endregion
+
+// #region TECNOPOXI_V1_1_PARAMS
+export const TECNOPOXI_PRIMER_YIELD_KG_M2 = 1.5;
+export const TECNOPOXI_RESIN_YIELD_KG_M2 = 1.3;
+export const TECNOPOXI_MAX_BATCH_KG = 5.0;
+export const TECNOPOXI_MIX_DURATION_SEC = 120;
+export const TECNOPOXI_POT_LIFE_SEC = 1500;
+export const TECNOPOXI_TAPE_REMOVAL_LIMIT_SEC = 1500;
+export const TECNOPOXI_MARBLE_BASE_LIMIT_SEC = 1200;
+export const TECNOPOXI_MARBLE_VEIN_LIMIT_SEC = 300;
+export const TECNOPOXI_GUIDED_RESIN_KG = 3.34;
+export const TECNOPOXI_GUIDED_HARDENER_KG = 1.66;
+export const TECNOPOXI_STICKER_WALL_MARGIN_CM = 2.0;
+export const TECNOPOXI_STICKER_MIN_CURE_DAYS = 5;
+
+export type PrimerSystemType = 'tricomponent_calcita' | 'adhesion_promoter';
+export type MixingStageType = 'primer' | 'topcoat';
+
+export interface TecnopoxiBatchPlan {
+  areaM2: number;
+  stage: MixingStageType;
+  yieldKgM2: number;
+  totalKg: number;
+  batchCount: number;
+  kgPerBatch: number;
+  resinAKg: number;
+  hardenerBKg: number;
+}
+
+export interface TecnopoxiV11State {
+  activeStage: MixingStageType;
+  primerSystem: PrimerSystemType;
+  abHomogenized: boolean;
+  calcitaAddedPct: number;
+  exothermicOverloadWarning: boolean;
+  potLifeRemainingSec: number;
+  tapeRemovedWithinLimit: boolean;
+}
+
+export const tecnopoxiV11State: TecnopoxiV11State = {
+  activeStage: 'topcoat',
+  primerSystem: 'tricomponent_calcita',
+  abHomogenized: false,
+  calcitaAddedPct: 0,
+  exothermicOverloadWarning: false,
+  potLifeRemainingSec: TECNOPOXI_POT_LIFE_SEC,
+  tapeRemovedWithinLimit: true,
+};
+
+const _tecnopoxiBatchPlanScratch: TecnopoxiBatchPlan = {
+  areaM2: 0,
+  stage: 'topcoat',
+  yieldKgM2: TECNOPOXI_RESIN_YIELD_KG_M2,
+  totalKg: 0,
+  batchCount: 1,
+  kgPerBatch: 0,
+  resinAKg: 0,
+  hardenerBKg: 0,
+};
+
+export function resetTecnopoxiV11State(
+  stage: MixingStageType = 'topcoat',
+  primerSystem: PrimerSystemType = 'tricomponent_calcita',
+): void {
+  tecnopoxiV11State.activeStage = stage;
+  tecnopoxiV11State.primerSystem = primerSystem;
+  tecnopoxiV11State.abHomogenized = false;
+  tecnopoxiV11State.calcitaAddedPct = 0;
+  tecnopoxiV11State.exothermicOverloadWarning = false;
+  tecnopoxiV11State.potLifeRemainingSec = TECNOPOXI_POT_LIFE_SEC;
+  tecnopoxiV11State.tapeRemovedWithinLimit = true;
+}
+
+export function calculateTecnopoxiBatchPlan(
+  areaM2: number,
+  stage: MixingStageType,
+  outTarget: TecnopoxiBatchPlan = _tecnopoxiBatchPlanScratch,
+): TecnopoxiBatchPlan {
+  const safeArea = areaM2 > 0 ? areaM2 : 0;
+  const yieldKgM2 =
+    stage === 'primer' ? TECNOPOXI_PRIMER_YIELD_KG_M2 : TECNOPOXI_RESIN_YIELD_KG_M2;
+  const totalKg = Math.round(safeArea * yieldKgM2 * 100) / 100;
+  const batchCount = totalKg > 0 ? Math.max(1, Math.ceil(totalKg / TECNOPOXI_MAX_BATCH_KG)) : 1;
+  const kgPerBatch = Math.min(
+    TECNOPOXI_MAX_BATCH_KG,
+    Math.round((totalKg / batchCount) * 100) / 100,
+  );
+  const resinAKg = Math.round(kgPerBatch * MIXING_RATIO_RESIN_FRACTION * 100) / 100;
+  const hardenerBKg = Math.round((kgPerBatch - resinAKg) * 100) / 100;
+
+  outTarget.areaM2 = safeArea;
+  outTarget.stage = stage;
+  outTarget.yieldKgM2 = yieldKgM2;
+  outTarget.totalKg = totalKg;
+  outTarget.batchCount = batchCount;
+  outTarget.kgPerBatch = kgPerBatch;
+  outTarget.resinAKg = resinAKg;
+  outTarget.hardenerBKg = hardenerBKg;
+  return outTarget;
+}
+
+export function checkExothermicBatchOverload(
+  bucketTotalKg: number,
+  mode: RealismMode,
+): boolean {
+  const overloaded = mode === 'real_job' && bucketTotalKg > TECNOPOXI_MAX_BATCH_KG;
+  tecnopoxiV11State.exothermicOverloadWarning = overloaded;
+  return overloaded;
+}
+
+export function canAddPrimerCalcita(state: TecnopoxiV11State = tecnopoxiV11State): boolean {
+  return (
+    state.activeStage === 'primer' &&
+    state.primerSystem === 'tricomponent_calcita' &&
+    state.abHomogenized
+  );
+}
+
+export function isTapeRemovalWithinLimit(elapsedPrimerSec: number): boolean {
+  const within = elapsedPrimerSec <= TECNOPOXI_TAPE_REMOVAL_LIMIT_SEC;
+  tecnopoxiV11State.tapeRemovedWithinLimit = within;
+  return within;
+}
+// #endregion TECNOPOXI_V1_1_PARAMS
+
+// #region TECNOPOXI_V1_1_SECTOR_PREMIX
+export type TecnopoxiSectorBucketStatus =
+  | 'empty'
+  | 'premixed_no_catalyst'
+  | 'catalyzed_active'
+  | 'applied'
+  | 'overheated';
+
+export interface TecnopoxiSectorBucket {
+  sectorIndex: number;
+  targetTotalKg: number;
+  targetPartAKg: number;
+  targetPartBKg: number;
+  hasPartAAndPigment: boolean;
+  hasCatalystB: boolean;
+  potLifeRemainingSec: number;
+  status: TecnopoxiSectorBucketStatus;
+}
+
+export interface TecnopoxiSectorPremixAlert {
+  simultaneousCatalyzedCount: number;
+  hasSimultaneousCatalystRisk: boolean;
+  canSafelyWaitWithoutCatalyst: boolean;
+}
+
+export const TECNOPOXI_MAX_BUCKET_KG = 5.0;
+export const TECNOPOXI_SECTOR_POT_LIFE_SEC = 1500; // 25 min apos adicionar Componente B
+
+/**
+ * Divide a massa total da obra em baldes por setor (maximo 5,0 kg cada),
+ * preparados inicialmente apenas com Componente A + Pigmento (sem catalisador).
+ */
+export function buildTecnopoxiSectorBuckets(totalMassKg: number): TecnopoxiSectorBucket[] {
+  const safeTotal = Math.max(0.1, totalMassKg);
+  const sectorCount = Math.max(1, Math.ceil(safeTotal / TECNOPOXI_MAX_BUCKET_KG));
+  const perBucketTotal = Number((safeTotal / sectorCount).toFixed(2));
+  const perBucketA = Number(((perBucketTotal * 2) / 3).toFixed(2));
+  const perBucketB = Number((perBucketTotal - perBucketA).toFixed(2));
+
+  const buckets: TecnopoxiSectorBucket[] = [];
+  for (let i = 0; i < sectorCount; i++) {
+    buckets.push({
+      sectorIndex: i + 1,
+      targetTotalKg: perBucketTotal,
+      targetPartAKg: perBucketA,
+      targetPartBKg: perBucketB,
+      hasPartAAndPigment: false,
+      hasCatalystB: false,
+      potLifeRemainingSec: TECNOPOXI_SECTOR_POT_LIFE_SEC,
+      status: 'empty',
+    });
+  }
+  return buckets;
+}
+
+/**
+ * Marca o balde do setor como pre-misturado (Componente A + Pigmento, sem Componente B).
+ * Sem catalisador, o timer de 25 min permanece pausado e a cor fica uniforme entre setores.
+ */
+export function markSectorPremixedNoCatalyst(bucket: TecnopoxiSectorBucket): void {
+  if (bucket.hasCatalystB) return;
+  bucket.hasPartAAndPigment = true;
+  bucket.potLifeRemainingSec = TECNOPOXI_SECTOR_POT_LIFE_SEC;
+  bucket.status = 'premixed_no_catalyst';
+}
+
+/**
+ * Adiciona o Componente B (catalisador) somente no setor que vai ser aplicado agora,
+ * iniciando o cronometro de pot life (25 min) exclusivamente para este balde.
+ */
+export function activateSectorCatalystB(bucket: TecnopoxiSectorBucket): boolean {
+  if (!bucket.hasPartAAndPigment || bucket.hasCatalystB) return false;
+  bucket.hasCatalystB = true;
+  bucket.potLifeRemainingSec = TECNOPOXI_SECTOR_POT_LIFE_SEC;
+  bucket.status = 'catalyzed_active';
+  return true;
+}
+
+/**
+ * Zero-GC: avalia risco de catalisar multiplos setores ao mesmo tempo (reacao exotermica / perda de pot life).
+ */
+export function evaluateSectorPremixAlert(
+  buckets: readonly TecnopoxiSectorBucket[],
+  out: TecnopoxiSectorPremixAlert
+): TecnopoxiSectorPremixAlert {
+  let catalyzedActive = 0;
+  let waitingPremixed = 0;
+  for (let i = 0; i < buckets.length; i++) {
+    const st = buckets[i].status;
+    if (st === 'catalyzed_active') catalyzedActive++;
+    else if (st === 'premixed_no_catalyst') waitingPremixed++;
+  }
+  out.simultaneousCatalyzedCount = catalyzedActive;
+  out.hasSimultaneousCatalystRisk = catalyzedActive > 1;
+  out.canSafelyWaitWithoutCatalyst = waitingPremixed > 0 && catalyzedActive <= 1;
+  return out;
+}
+// #endregion TECNOPOXI_V1_1_SECTOR_PREMIX
