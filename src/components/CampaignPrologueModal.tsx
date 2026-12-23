@@ -178,7 +178,7 @@ const BGM_PROFILES: readonly SceneBgmProfile[] = [
   },
 ];
 
-const BGM_BASE_VOLUME = 0.2;
+const BGM_BASE_VOLUME = 0;
 
 interface BgmVoicePair {
   primaryOsc: OscillatorNode;
@@ -1123,22 +1123,38 @@ export const CampaignPrologueModal: React.FC<CampaignPrologueModalProps> = ({
             >
               {showCinematicImage ? (
                 <>
-                  <img
-                    key={currentScene}
-                    src={resolvedImageSrc}
-                    alt={activeScene.imageAlt}
-                    style={{
-                      objectPosition: activeScene.imageObjectPosition,
-                      transformOrigin: isScene3 ? 'center 25%' : 'center center',
-                    }}
-                    className="w-full h-full object-cover select-none prologue-ken-burns"
-                    draggable={false}
-                    onError={() =>
-                      setFailedImageKeys((prev) =>
-                        prev[resolvedImageSrc] ? prev : { ...prev, [resolvedImageSrc]: true }
-                      )
+                  <audio
+                  src="/assets/prologue_bgm.mp3"
+                  autoPlay
+                  loop
+                  muted={isMuted}
+                  ref={(el) => {
+                    if (el) el.volume = 0.18;
+                  }}
+                />
+                <video
+                  key={currentScene}
+                  src={`/assets/cena${currentScene + 1}.mp4`}
+                  poster={resolvedImageSrc}
+                  autoPlay
+                  playsInline
+                  muted={isMuted}
+                  preload="auto"
+                  style={{
+                    objectPosition: activeScene.imageObjectPosition,
+                  }}
+                  className="w-full h-full object-cover select-none"
+                  onEnded={() => {
+                    if (!isLastScene) {
+                      setCurrentScene((prev) => Math.min(prev + 1, PROLOGUE_SCENES.length - 1));
                     }
-                  />
+                  }}
+                  onError={() =>
+                    setFailedImageKeys((prev) =>
+                      prev[resolvedImageSrc] ? prev : { ...prev, [resolvedImageSrc]: true }
+                    )
+                  }
+                />
 
                   {/* Degradê sutil para leitura do badge */}
                   <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/50 via-transparent to-slate-950/15" />
@@ -1253,7 +1269,7 @@ export const CampaignPrologueModal: React.FC<CampaignPrologueModalProps> = ({
               </button>
             )}
 
-            <button
+            {isLastScene && (<button
               type="button"
               data-testid="prologue-next-btn"
               data-gp-autofocus="true"
@@ -1276,7 +1292,7 @@ export const CampaignPrologueModal: React.FC<CampaignPrologueModalProps> = ({
                   <span>[Espaço]</span>
                 </>
               )}
-            </button>
+            </button>)}
           </div>
         </div>
       </div>
