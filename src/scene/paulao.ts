@@ -35144,7 +35144,26 @@ void main() {`
         }
         if (leftHandGloveOverlay) leftHandGloveOverlay.visible = false;
         if (rightHandGloveOverlay) rightHandGloveOverlay.visible = false;
-        setSkinnedHandGlovesVisible(false);
+        // #region Luvas Nitrilicas Pretas na Fase Quimica (Zero-GC)
+        const eqToolId: string = equippedTool3DId || '';
+        const leftToolId: string = leftEquippedTool3DId || '';
+        const wearsChemicalGloves =
+          eqToolId === 'rolo_primer' ||
+          eqToolId === 'primer_gallon' ||
+          eqToolId === 'rodo_dentado' ||
+          eqToolId === 'rodo_nivelador' ||
+          eqToolId === 'rolo_fura_bolhas' ||
+          eqToolId === 'rolo_quebra_bolhas' ||
+          eqToolId === 'fura_bolhas' ||
+          leftToolId === 'rolo_primer' ||
+          leftToolId === 'primer_gallon' ||
+          ((eqToolId === 'mixing_bucket' ||
+            eqToolId === 'bucket_2' ||
+            leftToolId === 'mixing_bucket' ||
+            leftToolId === 'bucket_2') &&
+            paulaoGroup.userData.carryingBucketHasLiquid === true);
+        setSkinnedHandGlovesVisible(wearsChemicalGloves);
+        // #endregion
         resetWorkbenchFacialExpressions();
         if (equippedTool3DMesh) equippedTool3DMesh.visible = true;
         if (leftEquippedTool3DMesh) leftEquippedTool3DMesh.visible = true;

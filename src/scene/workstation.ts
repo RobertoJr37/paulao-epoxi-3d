@@ -40236,7 +40236,8 @@ export class WorkstationManager {
     const box = this.normalizeGlbToTargetHeight(model, 0.315, maxAniso);
     if (!isYellow) {
       // Clona materiais e aplica tintura azul royal exclusivamente na instância do 2º balde
-      this.applyBlueBucketPbrTint(model, maxAniso);
+      // Padrao 2 baldes brancos (Balde 1 Resina A + Balde 2 Double Potting): tintura azul desativada
+      // this.applyBlueBucketPbrTint(model, maxAniso);
     }
     anchor.add(model);
     anchor.visible = true;
