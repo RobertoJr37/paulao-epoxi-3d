@@ -97,6 +97,10 @@ const CampaignDeliveryReportModal = React.lazy(() =>
 );
 // #endregion
 import { CampaignJobChecklistHud } from './components/CampaignJobChecklistHud.tsx';
+import {
+  ChemistryTelemetryHud,
+  resolveTecnopoxiPotLifeDisplaySec,
+} from './components/ChemistryTelemetryHud.tsx';
 import { FirstPersonArmsOverlay } from './components/Floor.tsx';
 // #region Paulao Phone Modal (Celular / WhatsApp) Lazy Import
 import type { SupplyOrderLine } from './components/PaulaoPhoneModal.tsx';
@@ -2395,6 +2399,10 @@ export function App() {
   });
   const [livePotLifeSec, setLivePotLifeSec] = useState<number>(0);
   const lastPotLifeSecRef = useRef<number>(-1);
+  const [liveTecnopoxiPotLifeSec, setLiveTecnopoxiPotLifeSec] = useState<number>(1500);
+  const lastTecnopoxiPotLifeSecRef = useRef<number>(-1);
+  const [liveDosingKg, setLiveDosingKg] = useState<number>(0);
+  const lastDosingTenthsRef = useRef<number>(0);
   const [isPhoneOpen, setIsPhoneOpen] = useState<boolean>(false);
   const glbFileInputRef = useRef<HTMLInputElement | null>(null);
   const lastGlbObjectUrlRef = useRef<string | null>(null);
@@ -5030,8 +5038,9 @@ export function App() {
   );
   useEffect(() => {
     const syncPotLifeSec = () => {
+      const wsDiag = engineRef.current?.getWorkstationDiagnostics();
       const rawSec =
-        engineRef.current?.getWorkstationDiagnostics()?.potLifeRemainingSec ??
+        wsDiag?.potLifeRemainingSec ??
         prepState.potLifeRemainingSec ??
         0;
       const nextSec = Math.max(0, Math.ceil(rawSec));
@@ -5039,10 +5048,29 @@ export function App() {
         lastPotLifeSecRef.current = nextSec;
         setLivePotLifeSec(nextSec);
       }
+      const nextTecnopoxiSec = resolveTecnopoxiPotLifeDisplaySec(rawSec);
+      if (lastTecnopoxiPotLifeSecRef.current !== nextTecnopoxiSec) {
+        lastTecnopoxiPotLifeSecRef.current = nextTecnopoxiSec;
+        setLiveTecnopoxiPotLifeSec(nextTecnopoxiSec);
+      }
+      const rawDosingKg = Math.max(
+        0,
+        Number(wsDiag?.dosageGraduatedLevel ?? wsDiag?.scaleKg ?? 0)
+      );
+      const nextTenths = Math.round(rawDosingKg * 10);
+      if (lastDosingTenthsRef.current !== nextTenths) {
+        lastDosingTenthsRef.current = nextTenths;
+        setLiveDosingKg(nextTenths / 10);
+      }
     };
     syncPotLifeSec();
+    const shouldPollBenchOrPotLife =
+      isPotLifeRelevantNow ||
+      Boolean(prepState.isPrimerApplied) ||
+      Boolean(prepState.hasMixingActivity) ||
+      (prepState.mixingBucketState !== undefined && prepState.mixingBucketState !== 'vazio');
     if (
-      !isPotLifeRelevantNow ||
+      !shouldPollBenchOrPotLife ||
       isStage5DoneNow ||
       prepState.isWorkCompleted ||
       (appMode !== 'sandbox' && !(appMode === 'campaign' && campaignPhase === 'in_job'))
@@ -5054,6 +5082,9 @@ export function App() {
   }, [
     isPotLifeRelevantNow,
     isStage5DoneNow,
+    prepState.isPrimerApplied,
+    prepState.hasMixingActivity,
+    prepState.mixingBucketState,
     prepState.isWorkCompleted,
     prepState.potLifeRemainingSec,
     appMode,
@@ -7939,6 +7970,19 @@ export function App() {
                 engineRef.current?.setPhoneConsultationActive(true);
               }}
               hasPendingDoorDelivery={Boolean(prepState.hasPendingDoorDelivery)}
+              belowPillSlot={
+                !isToolboxInspectOpen &&
+                !isFreeSimConfigOpen &&
+                !isBeforeAfterPhotoOpen ? (
+                  <ChemistryTelemetryHud
+                    prepState={prepState}
+                    activeSubstrate={activeSubstrate}
+                    tecnopoxiPotLifeSec={liveTecnopoxiPotLifeSec}
+                    liveDosingKg={liveDosingKg}
+                    currentStageNumber={guidedNextStep.stageNumber}
+                  />
+                ) : null
+              }
             />
           )}
 
@@ -8703,6 +8747,23 @@ export function App() {
                   {/* #endregion */}
                 </div>
 
+                {/* Telemetria Química v1.1 (Tecnopoxi / Instrutor Leandro) no Modo Simulador Livre / Tecnopoxi */}
+                {appMode === 'sandbox' &&
+                  !isDropMenuOpen &&
+                  !isPhoneOpen &&
+                  !isToolboxInspectOpen &&
+                  !prepState.isWorkCompleted && (
+                    <div className="mt-1.5">
+                      <ChemistryTelemetryHud
+                        prepState={prepState}
+                        activeSubstrate={activeSubstrate}
+                        tecnopoxiPotLifeSec={liveTecnopoxiPotLifeSec}
+                        liveDosingKg={liveDosingKg}
+                        currentStageNumber={guidedNextStep.stageNumber}
+                      />
+                    </div>
+                  )}
+
                 {/* HUD Compacto: Etapa 5 (Aplicação & Acabamento) + Transição para Etapa 6 (Cura Final & Laudo) */}
                 {gameplayViewMode !== 'first_person_application' &&
                   !prepState.isWorkCompleted &&
@@ -9204,62 +9265,6 @@ export function App() {
                       </button>
                     </div>
                   )}
-                {isPotLifeBadgeVisible &&
-                  (isPotLifeFrozenForHud ? (
-                    <div
-                      data-testid="hud-pot-life-badge"
-                      className="pointer-events-none select-none shrink-0 px-3 py-1.5 rounded-full bg-slate-950/92 border border-emerald-400/75 text-emerald-200 text-[11px] font-black tracking-wide shadow-xl backdrop-blur-md flex items-center gap-1.5 whitespace-nowrap"
-                    >
-                      <span
-                        className="w-2 h-2 rounded-full bg-emerald-400 shrink-0"
-                        aria-hidden="true"
-                      />
-                      <span>POT LIFE: CONGELADO ✓</span>
-                    </div>
-                  ) : (
-                    <div
-                      data-testid="hud-pot-life-badge"
-                      className={`pointer-events-none select-none shrink-0 px-3 py-1.5 rounded-xl bg-slate-950/92 border backdrop-blur-md shadow-xl flex items-center gap-2 max-w-[240px] ${
-                        livePotLifeSec <= 25
-                          ? 'border-rose-400/80 text-rose-200'
-                          : 'border-cyan-400/75 text-slate-100'
-                      }`}
-                    >
-                      <span
-                        className={`w-2 h-2 rounded-full shrink-0 ${
-                          livePotLifeSec <= 25
-                            ? 'bg-rose-500 animate-ping'
-                            : 'bg-emerald-400 animate-pulse'
-                        }`}
-                        aria-hidden="true"
-                      />
-                      <div className="leading-tight">
-                        <div
-                          className={`text-[9.5px] font-black uppercase tracking-wider ${
-                            livePotLifeSec <= 25 ? 'text-rose-300' : 'text-cyan-300'
-                          }`}
-                        >
-                          POT LIFE
-                        </div>
-                        <div
-                          className={`text-[11px] font-extrabold tabular-nums whitespace-nowrap ${
-                            livePotLifeSec <= 25 ? 'text-rose-200' : 'text-white'
-                          }`}
-                        >
-                          {livePotLifeSec > 0 ? (
-                            <>
-                              ⏱️ <span data-testid="hud-pot-life-seconds">{livePotLifeSec}s</span>{' '}
-                              restantes
-                            </>
-                          ) : (
-                            <>
-                              ⚠️ <span data-testid="hud-pot-life-seconds">0s</span> (Estourado)
-                            </>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
               </div>
             )}
           {/* #endregion */}

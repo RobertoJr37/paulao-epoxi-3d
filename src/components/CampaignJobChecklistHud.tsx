@@ -25,6 +25,7 @@ export interface CampaignJobChecklistHudProps {
   onOpenCareerOffice: () => void;
   onOpenPaulaoPhone?: () => void;
   hasPendingDoorDelivery?: boolean;
+  belowPillSlot?: React.ReactNode;
 }
 
 export const CampaignJobChecklistHud: React.FC<CampaignJobChecklistHudProps> = ({
@@ -35,6 +36,7 @@ export const CampaignJobChecklistHud: React.FC<CampaignJobChecklistHudProps> = (
   onOpenCareerOffice,
   onOpenPaulaoPhone,
   hasPendingDoorDelivery = false,
+  belowPillSlot,
 }) => {
   const [collapsed, setCollapsed] = useState(true);
   const [confirmEarlyDeliver, setConfirmEarlyDeliver] = useState(false);
@@ -125,16 +127,17 @@ export const CampaignJobChecklistHud: React.FC<CampaignJobChecklistHudProps> = (
   };
 
   return (
-    <aside
-      data-testid="campaign-job-checklist-hud"
-      className={`fixed top-3 right-3 z-40 pointer-events-auto text-xs overflow-hidden shadow-[0_16px_40px_rgba(0,0,0,0.65)] border border-slate-700/60 bg-slate-900/80 backdrop-blur-xl ${
-        collapsed
-          ? 'w-auto max-w-[calc(100vw-24px)] rounded-xl'
-          : 'w-[290px] sm:w-[310px] rounded-2xl'
-      }`}
-    >
+    <div className="fixed top-3 right-3 z-40 flex flex-col items-end gap-1.5 pointer-events-none">
+      <aside
+        data-testid="campaign-job-checklist-hud"
+        className={`pointer-events-auto text-xs overflow-hidden shadow-[0_16px_40px_rgba(0,0,0,0.65)] border border-slate-700/60 bg-slate-900/92 md:bg-slate-900/80 md:backdrop-blur-xl ${
+          collapsed
+            ? 'w-auto max-w-[calc(100vw-24px)] rounded-xl'
+            : 'w-[290px] sm:w-[310px] rounded-2xl'
+        }`}
+      >
       {collapsed ? (
-        <div className="px-2.5 py-1.5 bg-slate-900/70 backdrop-blur-xl flex items-center gap-2">
+        <div className="px-2.5 py-1.5 bg-slate-900/92 md:bg-slate-900/70 md:backdrop-blur-xl flex items-center gap-2">
           <button
             type="button"
             data-testid="hud-open-office-btn"
@@ -350,7 +353,9 @@ export const CampaignJobChecklistHud: React.FC<CampaignJobChecklistHudProps> = (
           )}
         </div>
       )}
-    </aside>
+      </aside>
+      {belowPillSlot}
+    </div>
   );
 };
 

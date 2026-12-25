@@ -41,7 +41,7 @@ export const GuidedNextStepCard: React.FC<GuidedNextStepCardProps> = ({
   return (
     <div
       data-testid="guided-next-step-card"
-      className="fixed top-3 left-14 z-[58] pointer-events-auto select-none w-[300px] max-w-[calc(100vw-110px)] rounded-2xl bg-slate-900/75 backdrop-blur-xl border border-slate-700/60 ring-1 ring-white/5 shadow-[0_16px_44px_rgba(0,0,0,0.65)] px-3.5 py-2.5 text-slate-100 space-y-1.5"
+      className="fixed top-3 left-14 z-[58] pointer-events-auto select-none w-[300px] max-w-[calc(100vw-110px)] rounded-2xl bg-slate-900/92 md:bg-slate-900/75 md:backdrop-blur-xl border border-slate-700/60 ring-1 ring-white/5 shadow-[0_16px_44px_rgba(0,0,0,0.65)] px-3.5 py-2.5 text-slate-100 space-y-1.5"
     >
       {/* Linha 1: Etapa atual + Progresso + Toggle Guia ON/OFF [H] */}
       <div className="flex items-center justify-between gap-2">

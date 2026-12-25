@@ -284,7 +284,7 @@ export const QuickHotbarHud: React.FC<QuickHotbarHudProps> = React.memo(
             className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 flex flex-wrap items-center justify-center gap-2 select-none pointer-events-auto max-w-[calc(100vw-32px)]"
           >
             {/* Barra compacta de 5 slots */}
-            <div className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-slate-900/75 backdrop-blur-xl border border-slate-700/60 shadow-[0_16px_44px_rgba(0,0,0,0.65)] ring-1 ring-white/5">
+            <div className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-slate-900/92 md:bg-slate-900/75 md:backdrop-blur-xl border border-slate-700/60 shadow-[0_16px_44px_rgba(0,0,0,0.65)] ring-1 ring-white/5">
               {HOTBAR_SLOT_INDICES.map((slotIdx) => {
                 const isSlotLocked = slotIdx >= unlockedSlotsCount;
                 const toolId = beltSlots[slotIdx];
