@@ -37,3 +37,11 @@ Arquivos grandes (`src/scene/workstation.ts`, `src/scene/paulao.ts`, `src/scene/
    - Tela dedicada em `realismMode='guided'`
    - Texturas Canvas 2D no Box de Prática
    - Build dos **2 APKs**: Demo Tecnopoxi + Público Completo (`com.paulaoepoxi.app`)
+
+## Protocolo Anti-Queima de Cota (Antigravity / CLI)
+- Nunca faca leitura ampla ou grep irrestrito em monolitos (src/scene/workstation.ts, src/scene/paulao.ts, src/scene/engine.ts, src/scene/room.ts, src/App.tsx).
+- Antes de pedir edicao em trecho especifico, use .\scripts\ctx.ps1 -File <arquivo> -Pattern <termo> ou -Line <N> -Pad 35 para fixar a janela exata de linhas.
+- Dentro do agente, valide apenas com 
+px.cmd tsc --noEmit; reserve 
+pm.cmd run build, cap sync e git para o PowerShell manual.
+- Prefira Gemini Neon (Low) ou Claude Sonnet 5.5 (Low/Medium) no dia a dia e abra + New Conversation ao trocar de frente.
