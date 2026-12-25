@@ -10911,6 +10911,10 @@ export class WorkstationManager {
     | 'stage_3_pigment'
     | 'stage_4_mix_and_double_pot' = 'stage_1_resin';
   public selectedMixingPigmentId: MixingPigmentId = 'crystal';
+  private activePigmentHudTab: 'crystal_dye' | 'ral' | 'metallic' | 'glitter' = 'crystal_dye';
+  private _lastRenderedPigmentTab: 'crystal_dye' | 'ral' | 'metallic' | 'glitter' = 'crystal_dye';
+  private _pendingPigmentScrollIntoView: boolean = false;
+  private _lastMixingHudMarkup: string = '';
   private stage4DoublePottingTransferred: boolean = false;
   private isDoublePottingTransferAnimActive: boolean = false;
   private doublePottingTransferAnimSec: number = 0;
@@ -12082,6 +12086,15 @@ export class WorkstationManager {
       this.pointerUpHandler = (ev: PointerEvent) => {
         if (ev.button !== 0) return;
         this.isDraggingAnalogTrigger = false;
+        const upTarget = ev.target as HTMLElement | null;
+        if (
+          this.activeEpoxyMiniGame === 'dosage' &&
+          this.contextualMixingStage === 'stage_3_pigment' &&
+          !this.isHoldingPourOrAccel &&
+          upTarget?.closest('[data-testid="epoxy-mixing-station-hud"]')
+        ) {
+          return;
+        }
         if (
           this.activeEpoxyMiniGame !== 'none' ||
           this.isHoldingPourOrAccel ||
@@ -12102,6 +12115,15 @@ export class WorkstationManager {
       this.mouseUpHandler = (ev: MouseEvent) => {
         if (ev.button !== 0) return;
         this.isDraggingAnalogTrigger = false;
+        const upTarget = ev.target as HTMLElement | null;
+        if (
+          this.activeEpoxyMiniGame === 'dosage' &&
+          this.contextualMixingStage === 'stage_3_pigment' &&
+          !this.isHoldingPourOrAccel &&
+          upTarget?.closest('[data-testid="epoxy-mixing-station-hud"]')
+        ) {
+          return;
+        }
         if (
           this.activeEpoxyMiniGame !== 'none' ||
           this.isHoldingPourOrAccel ||
@@ -45834,12 +45856,42 @@ export class WorkstationManager {
     this.renderEpoxyMiniGameHUD();
   }
 
+  private resolvePigmentHudTab(
+    opt: MixingPigmentOption
+  ): 'crystal_dye' | 'ral' | 'metallic' | 'glitter' {
+    if (
+      opt.category === 'crystal' ||
+      opt.category === 'dye' ||
+      opt.mode === 'crystal' ||
+      opt.mode === 'dye'
+    ) {
+      return 'crystal_dye';
+    }
+    if (opt.smartMixLine === 'glitter') {
+      return 'glitter';
+    }
+    if (opt.smartMixLine === 'metallic' || opt.mode === 'metallic') {
+      return 'metallic';
+    }
+    return 'ral';
+  }
+
+  private resolvePigmentKindLabel(
+    opt: MixingPigmentOption
+  ): 'Translúcido' | 'Opaco' | 'Metálico' | 'Glitter' {
+    if (opt.smartMixLine === 'glitter') return 'Glitter';
+    if (opt.smartMixLine === 'metallic' || opt.mode === 'metallic') return 'Metálico';
+    if (opt.mode === 'crystal' || opt.mode === 'dye') return 'Translúcido';
+    return 'Opaco';
+  }
+
   public selectMixingPigment(pigmentId: MixingPigmentId) {
     const opt = resolveMixingPigmentOption(pigmentId);
     if (this.selectedMixingPigmentId !== opt.id || opt.mode === 'crystal') {
       this.selectedPigmentDosagePct = opt.defaultPct;
     }
     this.selectedMixingPigmentId = opt.id;
+    this.activePigmentHudTab = this.resolvePigmentHudTab(opt);
     this.setResinFinishColor(opt.colorHex, opt.mode, this.selectedPigmentDosagePct);
     this.syncPigmentPourBottleColor(opt.colorHex);
     if (
@@ -45860,6 +45912,7 @@ export class WorkstationManager {
   }
 
   public cycleMixingPigment(delta: 1 | -1) {
+    this._pendingPigmentScrollIntoView = true;
     this.selectMixingPigment(cycleMixingPigmentId(this.selectedMixingPigmentId, delta));
   }
 
@@ -47180,6 +47233,7 @@ export class WorkstationManager {
    */
   public setMiniGameHoldActive(holding: boolean, intensity?: number) {
     if (this.activeEpoxyMiniGame === 'dosage' && this.contextualMixingStage === 'stage_3_pigment') {
+      const wasHolding = this.isHoldingPourOrAccel;
       this.isHoldingPourOrAccel = holding;
       if (holding) {
         this.pigmentPourPulseTimerSec = Math.max(this.pigmentPourPulseTimerSec, 0.78);
@@ -47198,7 +47252,9 @@ export class WorkstationManager {
           colorHex: opt.colorHex,
         }
       );
-      this.renderEpoxyMiniGameHUD();
+      if (wasHolding !== holding) {
+        this.renderEpoxyMiniGameHUD();
+      }
       return;
     }
 
@@ -48631,55 +48687,186 @@ export class WorkstationManager {
     if (!this.mixingHudEl) {
       const el = document.createElement('div');
       el.setAttribute('data-testid', 'epoxy-mixing-station-hud');
-      el.addEventListener('click', (ev) => {
-        const target = ev.target as HTMLElement | null;
-        const pigmentBtn = target?.closest('[data-pigment-id]') as HTMLElement | null;
+      this._lastMixingHudMarkup = '';
+
+      let hudTapPointerId: number | null = null;
+      let hudTapStartX = 0;
+      let hudTapStartY = 0;
+      let hudTapMoved = false;
+      let hudTapDownTarget: HTMLElement | null = null;
+      let lastTouchActionAt = 0;
+
+      const dispatchHudButtonAction = (rawTarget: EventTarget | null): boolean => {
+        const target = rawTarget instanceof HTMLElement ? rawTarget : (rawTarget instanceof Node ? rawTarget.parentElement : null);
+        if (!target) return false;
+        const tabBtn = target.closest('[data-pigment-tab]') as HTMLElement | null;
+        if (tabBtn) {
+          tabBtn.blur?.();
+          (document.activeElement as HTMLElement | null)?.blur?.();
+          const tabId = tabBtn.getAttribute('data-pigment-tab');
+          if (
+            tabId === 'crystal_dye' ||
+            tabId === 'ral' ||
+            tabId === 'metallic' ||
+            tabId === 'glitter'
+          ) {
+            this.activePigmentHudTab = tabId;
+            this.renderEpoxyMiniGameHUD();
+          }
+          return true;
+        }
+        const pigmentBtn = target.closest('[data-pigment-id]') as HTMLElement | null;
         if (pigmentBtn) {
-          ev.preventDefault();
-          ev.stopPropagation();
           pigmentBtn.blur?.();
           (document.activeElement as HTMLElement | null)?.blur?.();
           const pid = pigmentBtn.getAttribute('data-pigment-id') as MixingPigmentId | null;
           if (pid) {
             this.selectMixingPigment(pid);
           }
-          return;
+          return true;
         }
-        const pctBtn = target?.closest('[data-pigment-pct]') as HTMLElement | null;
+        const pctBtn = target.closest('[data-pigment-pct]') as HTMLElement | null;
         if (pctBtn) {
-          ev.preventDefault();
-          ev.stopPropagation();
           pctBtn.blur?.();
           (document.activeElement as HTMLElement | null)?.blur?.();
           const val = pctBtn.getAttribute('data-pigment-pct');
           if (val !== null) {
             this.setMixingPigmentDosagePct(Number(val));
           }
-          return;
+          return true;
         }
-        const confirmBtn = target?.closest('[data-testid="pigment-confirm-btn"]');
+        const confirmBtn = target.closest('[data-testid="pigment-confirm-btn"]');
         if (confirmBtn) {
+          this.confirmMixingPigmentAndStartMixer();
+          return true;
+        }
+        const cancelBtn = target.closest('[data-testid="dosage-close-btn"]');
+        if (cancelBtn) {
+          this.closeEpoxyMiniGame();
+          return true;
+        }
+        return false;
+      };
+
+      el.addEventListener('click', (ev) => {
+        const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        if (now - lastTouchActionAt < 450) {
           ev.preventDefault();
           ev.stopPropagation();
-          this.confirmMixingPigmentAndStartMixer();
           return;
         }
-        const cancelBtn = target?.closest('[data-testid="dosage-close-btn"]');
-        if (cancelBtn) {
+        const target = ev.target as HTMLElement | null;
+        if (dispatchHudButtonAction(target)) {
           ev.preventDefault();
           ev.stopPropagation();
-          this.closeEpoxyMiniGame();
         }
       });
       el.addEventListener('pointerdown', (ev) => {
+        if (
+          this.activeEpoxyMiniGame === 'dosage' &&
+          this.contextualMixingStage === 'stage_3_pigment'
+        ) {
+          ev.stopPropagation();
+        }
         const target = ev.target as HTMLElement | null;
         const squeezeBtn = target?.closest('[data-pigment-squeeze-btn]');
         if (squeezeBtn) {
           ev.preventDefault();
           ev.stopPropagation();
           this.isHoldingPigmentHudSqueeze = true;
+          hudTapPointerId = null;
+          hudTapDownTarget = null;
+          return;
+        }
+        if (ev.pointerType === 'touch' || ev.pointerType === 'pen') {
+          hudTapPointerId = ev.pointerId;
+          hudTapStartX = ev.clientX;
+          hudTapStartY = ev.clientY;
+          hudTapMoved = false;
+          hudTapDownTarget = target;
         }
       });
+      el.addEventListener(
+        'pointermove',
+        (ev) => {
+          if (hudTapPointerId !== null && ev.pointerId === hudTapPointerId && !hudTapMoved) {
+            if (Math.hypot(ev.clientX - hudTapStartX, ev.clientY - hudTapStartY) > 24) {
+              hudTapMoved = true;
+            }
+          }
+        },
+        { passive: true }
+      );
+      el.addEventListener('pointerup', (ev) => {
+        if (
+          this.activeEpoxyMiniGame === 'dosage' &&
+          this.contextualMixingStage === 'stage_3_pigment'
+        ) {
+          ev.stopPropagation();
+        }
+        if (
+          (ev.pointerType === 'touch' || ev.pointerType === 'pen') &&
+          hudTapPointerId !== null &&
+          ev.pointerId === hudTapPointerId
+        ) {
+          const wasCleanTap = !hudTapMoved;
+          const downTarget = hudTapDownTarget;
+          hudTapPointerId = null;
+          hudTapDownTarget = null;
+          hudTapMoved = false;
+          if (wasCleanTap) {
+            const upTarget = (ev.target as HTMLElement | null) ?? downTarget;
+            const matched =
+              dispatchHudButtonAction(upTarget) ||
+              (downTarget !== upTarget && dispatchHudButtonAction(downTarget));
+            if (matched) {
+              lastTouchActionAt =
+                typeof performance !== 'undefined' ? performance.now() : Date.now();
+            }
+          }
+        }
+      });
+      el.addEventListener('pointercancel', () => {
+        hudTapPointerId = null;
+        hudTapDownTarget = null;
+        hudTapMoved = false;
+      });
+      el.addEventListener(
+        'wheel',
+        (ev) => {
+          if (
+            this.activeEpoxyMiniGame === 'dosage' &&
+            this.contextualMixingStage === 'stage_3_pigment'
+          ) {
+            ev.stopPropagation();
+          }
+        },
+        { passive: true }
+      );
+      el.addEventListener(
+        'touchstart',
+        (ev) => {
+          if (
+            this.activeEpoxyMiniGame === 'dosage' &&
+            this.contextualMixingStage === 'stage_3_pigment'
+          ) {
+            ev.stopPropagation();
+          }
+        },
+        { passive: true }
+      );
+      el.addEventListener(
+        'touchmove',
+        (ev) => {
+          if (
+            this.activeEpoxyMiniGame === 'dosage' &&
+            this.contextualMixingStage === 'stage_3_pigment'
+          ) {
+            ev.stopPropagation();
+          }
+        },
+        { passive: true }
+      );
       const stopPigmentHudSqueeze = () => {
         if (this.isHoldingPigmentHudSqueeze) {
           this.isHoldingPigmentHudSqueeze = false;
@@ -48696,9 +48883,9 @@ export class WorkstationManager {
       this.activeEpoxyMiniGame === 'dosage' && this.contextualMixingStage === 'stage_3_pigment';
 
     if (this.activeEpoxyMiniGame === 'dosage') {
-      this.mixingHudEl.className = `fixed left-4 top-1/2 -translate-y-1/2 w-[250px] max-w-[28vw] z-[65] flex flex-col gap-2 ${
-        isPigmentStep ? 'pointer-events-auto' : 'pointer-events-none'
-      }`;
+      this.mixingHudEl.className = isPigmentStep
+        ? 'fixed z-[70] pointer-events-auto flex flex-col left-1/2 -translate-x-1/2 bottom-2.5 w-[min(344px,calc(100vw-16px))] max-h-[60vh] sm:left-3.5 sm:translate-x-0 sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 sm:w-[308px] md:w-[340px] sm:max-h-[min(78vh,600px)] [@media(max-height:520px)]:max-h-[calc(100dvh-16px)]'
+        : 'fixed left-3.5 top-1/2 -translate-y-1/2 w-[256px] max-w-[calc(100vw-24px)] z-[65] flex flex-col gap-2 pointer-events-none';
       this.mixingHudEl.style.display = 'flex';
 
       const st = this.getScaleState();
@@ -48755,40 +48942,66 @@ export class WorkstationManager {
 
       if (this.contextualMixingStage === 'stage_3_pigment') {
         const selectedOpt = this.getSelectedMixingPigment();
+        const activeTab = this.activePigmentHudTab;
+        const selectedKindLabel = this.resolvePigmentKindLabel(selectedOpt);
+
+        const tabDefs: Array<{
+          id: 'crystal_dye' | 'ral' | 'metallic' | 'glitter';
+          label: string;
+        }> = [
+          { id: 'crystal_dye', label: 'Cristal / Corantes' },
+          { id: 'ral', label: 'RAL' },
+          { id: 'metallic', label: 'Metálicos' },
+          { id: 'glitter', label: 'Glitters' },
+        ];
+
+        const tabsMarkup = tabDefs
+          .map((tab) => {
+            const isTabActive = tab.id === activeTab;
+            return `
+              <button
+                type="button"
+                data-pigment-tab="${tab.id}"
+                class="pointer-events-auto touch-manipulation select-none min-h-[34px] px-2 py-1 rounded-lg border text-[10.5px] font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                  isTabActive
+                    ? 'border-cyan-400/80 bg-cyan-500/20 text-cyan-200 shadow-sm'
+                    : 'border-slate-700/70 bg-slate-800/75 text-slate-300 hover:border-slate-500 hover:text-white'
+                }"
+              >${tab.label}</button>
+            `;
+          })
+          .join('');
+
+        const filteredOptions = MIXING_PIGMENT_OPTIONS.filter(
+          (opt) => this.resolvePigmentHudTab(opt) === activeTab
+        );
+
         const renderPigmentBtn = (opt: MixingPigmentOption) => {
           const active = opt.id === selectedOpt.id;
           return `
             <button
               type="button"
               data-pigment-id="${opt.id}"
-              class="flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[10.5px] font-semibold transition-colors cursor-pointer ${
+              class="pointer-events-auto touch-manipulation select-none min-h-[42px] flex items-center gap-2 px-2.5 py-1.5 rounded-xl border text-left transition-colors cursor-pointer ${
                 active
-                  ? 'border-emerald-400 bg-emerald-500/20 text-white'
-                  : 'border-white/15 bg-slate-900/90 text-slate-300 hover:border-white/40 hover:text-white'
+                  ? 'border-amber-400/85 bg-amber-500/18 text-white ring-1 ring-amber-400/30'
+                  : 'border-slate-700/70 bg-slate-800/75 text-slate-200 hover:border-slate-500 hover:bg-slate-800 hover:text-white'
               }"
             >
-              <span class="w-3 h-3 rounded-full border border-white/40 shrink-0" style="background: ${opt.swatchCss};"></span>
-              <span class="truncate">${opt.shortLabel}</span>
+              <span class="pointer-events-none w-4 h-4 rounded-full border border-white/40 shrink-0 shadow-sm" style="background: ${opt.swatchCss};"></span>
+              <span class="pointer-events-none text-[11px] font-semibold leading-[1.2] break-words">${opt.label}</span>
             </button>
           `;
         };
 
-        const translucentButtons = MIXING_PIGMENT_OPTIONS.filter(
-          (opt) => opt.category === 'crystal' || opt.category === 'dye'
-        )
-          .map(renderPigmentBtn)
-          .join('');
-
-        const opaqueButtons = MIXING_PIGMENT_OPTIONS.filter(
-          (opt) => opt.category === 'pigment'
-        )
-          .map(renderPigmentBtn)
-          .join('');
+        const filteredButtonsMarkup = filteredOptions.map(renderPigmentBtn).join('');
 
         let dosageSection = '';
+        let activeDosagePct = 0;
         if (selectedOpt.mode !== 'crystal') {
           const { dosagePct, isOverSaturated, diagText, diagClass } =
             evaluatePigmentDosageDiagnostic(selectedOpt, this.selectedPigmentDosagePct);
+          activeDosagePct = dosagePct;
 
           const presetButtons = PIGMENT_PRESET_PCTS.map((pct) => {
             const isActive = Math.abs(dosagePct - pct) < 0.05;
@@ -48796,77 +49009,161 @@ export class WorkstationManager {
             const cls = isActive
               ? isDanger
                 ? 'border-red-400 bg-red-500/30 text-amber-100 font-bold'
-                : 'border-emerald-400 bg-emerald-500/25 text-white font-bold'
+                : 'border-cyan-400 bg-cyan-500/25 text-white font-bold'
               : isDanger
-                ? 'border-red-500/30 bg-slate-900/90 text-amber-300 hover:border-red-400/70'
-                : 'border-white/15 bg-slate-900/90 text-slate-300 hover:border-white/40 hover:text-white';
+                ? 'border-red-500/35 bg-slate-800/85 text-amber-300 hover:border-red-400/70'
+                : 'border-slate-700/70 bg-slate-800/85 text-slate-300 hover:border-slate-500 hover:text-white';
             return `
                 <button
                   type="button"
                   data-pigment-pct="${pct}"
-                  class="px-1 py-1 rounded border text-[9.5px] text-center transition-colors cursor-pointer ${cls}"
+                  class="pointer-events-auto touch-manipulation select-none min-h-[34px] px-1 py-1 rounded-lg border text-[10px] font-mono text-center transition-colors cursor-pointer ${cls}"
                 >${pct.toFixed(1)}%</button>
               `;
           }).join('');
 
           dosageSection = `
-            <div class="flex flex-col gap-1 pt-1 border-t border-white/10">
-              <div class="flex items-center justify-between text-[10px]">
+            <div class="flex flex-col gap-1.5 pt-2 border-t border-slate-700/50">
+              <div class="flex items-center justify-between text-[10.5px]">
                 <span class="text-slate-300 font-semibold">Dosagem (% peso A+B)</span>
-                <span class="${isOverSaturated ? 'text-red-300 font-bold' : 'text-emerald-300 font-bold'}">${dosagePct.toFixed(1)}%</span>
+                <span class="font-mono ${isOverSaturated ? 'text-red-300 font-bold' : 'text-cyan-300 font-bold'}">${dosagePct.toFixed(1)}%</span>
               </div>
               <div class="grid grid-cols-5 gap-1 w-full">${presetButtons}</div>
-              <div class="px-2 py-1 rounded border text-[9.5px] leading-snug ${diagClass}">${diagText}</div>
+              <div class="px-2 py-1 rounded-lg border text-[10px] leading-snug ${diagClass}">${diagText}</div>
+              <button
+                type="button"
+                data-pigment-squeeze-btn="1"
+                class="w-full min-h-[38px] px-2.5 py-1.5 rounded-xl bg-sky-600/90 hover:bg-sky-500 active:bg-sky-400 text-white font-bold text-[10.5px] border border-sky-400/60 cursor-pointer select-none flex items-center justify-center gap-1"
+              >
+                <span>💧 Segurar p/ Espremer (${selectedOpt.mode === 'dye' ? 'Corante' : 'Pigmento'})</span>
+                <span class="hidden [@media(pointer:fine)]:inline font-mono text-[9.5px] opacity-85">[Espaço]</span>
+              </button>
             </div>
           `;
         }
 
+        const dosageSummaryText =
+          selectedOpt.mode === 'crystal'
+            ? 'Base Pura (0%)'
+            : `Dosagem ${activeDosagePct.toFixed(1)}%`;
+
+        const compactStepIndicator = [
+          { idx: 1, short: '1.A' },
+          { idx: 2, short: '2.B' },
+          { idx: 3, short: '3.Cor' },
+          { idx: 4, short: '4.Mix' },
+        ]
+          .map((s) => {
+            const isDone = s.idx < 3;
+            const isCur = s.idx === 3;
+            const cls = isCur
+              ? 'border-amber-400/75 bg-amber-500/20 text-amber-300 font-extrabold'
+              : isDone
+                ? 'border-emerald-500/40 bg-emerald-950/40 text-emerald-300 font-semibold'
+                : 'border-slate-700/60 bg-slate-800/60 text-slate-500';
+            return `<span class="px-1.5 py-0.5 rounded border text-[9.5px] tracking-tight ${cls}">${isDone ? '✓' : ''}${s.short}</span>`;
+          })
+          .join('');
+
         const footerMarkup = `
-          <div class="w-full flex flex-col gap-2 px-3 py-2.5 rounded-xl bg-slate-950/95 border border-emerald-500/40 shadow-2xl">
-            <div class="flex flex-col gap-1 w-full">${stepChips}</div>
-            <div class="text-[11px] font-semibold text-slate-100 leading-snug">
-              PASSO 3/4 — PIGMENTO (OPCIONAL): <span class="text-emerald-300">${selectedOpt.label}</span>
+          <div class="pointer-events-auto w-full max-h-full min-h-0 flex flex-col overflow-hidden rounded-2xl bg-slate-900/92 [@media(min-width:768px)_and_(min-height:521px)_and_(pointer:fine)]:bg-slate-900/75 [@media(min-width:768px)_and_(min-height:521px)_and_(pointer:fine)]:backdrop-blur-xl border border-slate-700/60 ring-1 ring-white/5 shadow-[0_16px_44px_rgba(0,0,0,0.72)]">
+            <div class="shrink-0 px-3 pt-2.5 pb-2 border-b border-slate-700/60 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="text-[10.5px] font-extrabold uppercase tracking-wider text-amber-400">
+                    Passo 3/4 — Pigmento SmartMix
+                  </div>
+                  <div class="flex items-center gap-1 mt-1">${compactStepIndicator}</div>
+                </div>
+                <button
+                  type="button"
+                  data-testid="dosage-close-btn"
+                  class="pointer-events-auto touch-manipulation select-none shrink-0 min-h-[32px] px-2.5 py-1 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-slate-200 hover:text-white text-[10.5px] font-semibold border border-slate-700/80 cursor-pointer flex items-center gap-1"
+                >
+                  <span class="pointer-events-none">Sair</span>
+                  <span class="pointer-events-none hidden [@media(pointer:fine)]:inline font-mono text-[9.5px] text-slate-400">[Esc]</span>
+                </button>
+              </div>
+              <div class="flex flex-wrap items-center gap-1 w-full" role="tablist" aria-label="Categorias de pigmentos SmartMix">
+                ${tabsMarkup}
+              </div>
             </div>
-            <div class="flex flex-col gap-1 w-full">
-              <span class="text-[9.5px] uppercase tracking-wider text-sky-300/90 font-semibold">Cristal / Corantes (Translúcido)</span>
-              <div class="grid grid-cols-2 gap-1 w-full">${translucentButtons}</div>
+
+            <div
+              data-pigment-scroll-list="1"
+              style="touch-action: pan-y; -webkit-overflow-scrolling: touch;"
+              class="pointer-events-auto flex-1 min-h-0 overflow-y-auto overscroll-contain epoxi-scroll px-3 py-2 space-y-2"
+            >
+              <div class="grid grid-cols-1 min-[320px]:grid-cols-2 gap-1.5 w-full">
+                ${filteredButtonsMarkup}
+              </div>
+              ${dosageSection}
             </div>
-            <div class="flex flex-col gap-1 w-full">
-              <span class="text-[9.5px] uppercase tracking-wider text-slate-400 font-semibold">Pigmentos (Opaco / Metálico)</span>
-              <div class="grid grid-cols-2 gap-1 w-full">${opaqueButtons}</div>
-            </div>
-            ${dosageSection}
-            <div class="flex flex-col gap-1.5 text-[10.5px] text-slate-300 pt-1 border-t border-white/10">
-              <span>[<strong>← / →</strong> ou <strong>L1 / R1</strong>] Escolher Cor</span>
-              ${
-                selectedOpt.mode !== 'crystal'
-                  ? `<button
-                type="button"
-                data-pigment-squeeze-btn="1"
-                class="w-full px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 active:bg-sky-400 text-white font-bold text-[10.5px] border border-sky-400/60 cursor-pointer select-none"
-              >💧 Segurar para Espremer (${selectedOpt.mode === 'dye' ? 'Bisnaga Corante' : 'Frasco Pigmento'}) [Espaço]</button>`
-                  : ''
-              }
+
+            <div class="shrink-0 px-3 pt-2 pb-2.5 border-t border-slate-700/60 bg-slate-900/95 space-y-2">
+              <div
+                data-testid="selected-pigment-card"
+                class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl bg-slate-800/85 border border-slate-700/70"
+              >
+                <span
+                  class="w-7 h-7 rounded-lg border border-white/40 shrink-0 shadow-inner"
+                  style="background: ${selectedOpt.swatchCss};"
+                ></span>
+                <div class="min-w-0 flex-1">
+                  <div class="text-[11.5px] font-bold text-white leading-tight break-words">
+                    ${selectedOpt.label}
+                  </div>
+                  <div class="flex items-center flex-wrap gap-1.5 mt-0.5 text-[10px]">
+                    <span class="px-1.5 py-0.2 rounded bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 font-bold">
+                      ${selectedKindLabel}
+                    </span>
+                    <span class="text-slate-400 font-mono">${dosageSummaryText}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="hidden [@media(pointer:fine)]:flex items-center justify-between text-[10px] text-slate-400 px-0.5">
+                <span>[<strong class="text-slate-200">← / →</strong> ou <strong class="text-slate-200">L1 / R1</strong>] Escolher Cor</span>
+                <span>[<strong class="text-slate-200">1–6</strong>] Atalho</span>
+              </div>
+
               <button
                 type="button"
                 data-testid="pigment-confirm-btn"
-                class="w-full px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] border border-emerald-400/60 cursor-pointer"
+                class="pointer-events-auto touch-manipulation select-none w-full min-h-[42px] px-3 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 active:scale-[0.99] text-slate-950 font-extrabold text-xs tracking-wide border border-amber-300/60 shadow-lg flex items-center justify-center gap-1.5 cursor-pointer transition-all"
               >
-                Confirmar e Misturar [✕ / Enter] →
-              </button>
-              <button
-                type="button"
-                data-testid="dosage-close-btn"
-                class="w-full px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10.5px] border border-white/15 cursor-pointer"
-              >
-                Sair [○ / Esc]
+                <span class="pointer-events-none">Confirmar e Misturar</span>
+                <span class="pointer-events-none hidden [@media(pointer:fine)]:inline font-mono text-[10.5px] font-bold opacity-85">[X / Enter]</span>
+                <span class="pointer-events-none">→</span>
               </button>
             </div>
           </div>
         `;
-        if (this.mixingHudEl.innerHTML !== footerMarkup) {
+
+        const prevScrollEl = this.mixingHudEl.querySelector(
+          '[data-pigment-scroll-list]'
+        ) as HTMLElement | null;
+        const prevScrollTop = prevScrollEl ? prevScrollEl.scrollTop : 0;
+        const tabChanged = this._lastRenderedPigmentTab !== activeTab;
+        this._lastRenderedPigmentTab = activeTab;
+
+        if (this._lastMixingHudMarkup !== footerMarkup) {
+          this._lastMixingHudMarkup = footerMarkup;
           this.mixingHudEl.innerHTML = footerMarkup;
+          const nextScrollEl = this.mixingHudEl.querySelector(
+            '[data-pigment-scroll-list]'
+          ) as HTMLElement | null;
+          if (nextScrollEl) {
+            nextScrollEl.scrollTop = tabChanged ? 0 : prevScrollTop;
+            if (this._pendingPigmentScrollIntoView) {
+              const activeBtn = nextScrollEl.querySelector(
+                `[data-pigment-id="${selectedOpt.id}"]`
+              ) as HTMLElement | null;
+              activeBtn?.scrollIntoView?.({ block: 'nearest' });
+            }
+          }
         }
+        this._pendingPigmentScrollIntoView = false;
         return;
       }
 
@@ -48949,7 +49246,8 @@ export class WorkstationManager {
         </div>
       `;
 
-      if (this.mixingHudEl.innerHTML !== footerMarkup) {
+      if (this._lastMixingHudMarkup !== footerMarkup) {
+        this._lastMixingHudMarkup = footerMarkup;
         this.mixingHudEl.innerHTML = footerMarkup;
       }
       return;
@@ -48986,7 +49284,8 @@ export class WorkstationManager {
       // Experiência 100% diegética: sem painel lateral preto, apenas faixa mínima e discreta no rodapé
       const footerMarkup =
         '<span>[R2 / Clique / A] Acelerar • [WASD / Analógico] Raspar Bordas • [ESC / O] Pausar</span>';
-      if (this.mixingHudEl.innerHTML !== footerMarkup) {
+      if (this._lastMixingHudMarkup !== footerMarkup) {
+        this._lastMixingHudMarkup = footerMarkup;
         this.mixingHudEl.innerHTML = footerMarkup;
       }
     }
@@ -53252,6 +53551,7 @@ export class WorkstationManager {
     if (this.mixingHudEl && this.mixingHudEl.parentElement) {
       this.mixingHudEl.parentElement.removeChild(this.mixingHudEl);
       this.mixingHudEl = null;
+      this._lastMixingHudMarkup = '';
     }
     if (this.dosagePromptHudEl && this.dosagePromptHudEl.parentElement) {
       this.dosagePromptHudEl.parentElement.removeChild(this.dosagePromptHudEl);
