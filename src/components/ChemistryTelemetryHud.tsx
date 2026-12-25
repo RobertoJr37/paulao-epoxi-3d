@@ -203,16 +203,16 @@ export const ChemistryTelemetryHud: React.FC<ChemistryTelemetryHudProps> = ({
       data-testid="chemistry-telemetry-hud"
       role="status"
       aria-label="Telemetria Química Tecnopoxi v1.1"
-      className={`pointer-events-none select-none bg-slate-900/92 md:bg-slate-900/75 md:backdrop-blur-xl border ring-1 shadow-[0_12px_32px_rgba(0,0,0,0.55)] transition-colors ${
+      className={`pointer-events-none select-none bg-slate-900/92 [@media(min-width:768px)_and_(min-height:521px)_and_(pointer:fine)]:bg-slate-900/75 [@media(min-width:768px)_and_(min-height:521px)_and_(pointer:fine)]:backdrop-blur-xl border ring-1 shadow-[0_12px_32px_rgba(0,0,0,0.55)] transition-colors ${
         isPotLifeCritical
           ? 'border-red-500/70 ring-red-500/30'
           : 'border-slate-700/60 ring-white/5'
       } rounded-xl`}
     >
-      {/* Mobile (< md, ex.: Samsung A05): linha única ultracompacta (só ícone + timer + kg) */}
+      {/* Mobile / Touch / Paisagem curta (ex.: Galaxy A05 e A53 deitados): linha única ultracompacta (ícone + timer + kg) */}
       <div
         data-testid="chemistry-telemetry-mobile"
-        className="flex md:hidden items-center gap-1.5 px-2.5 py-1 text-[11px] whitespace-nowrap tabular-nums"
+        className="flex [@media(min-width:768px)_and_(min-height:521px)_and_(pointer:fine)]:hidden items-center gap-1.5 px-2.5 py-1 text-[11px] whitespace-nowrap tabular-nums"
       >
         {isPotLifeCritical ? (
           <AlertTriangle className="w-3.5 h-3.5 text-red-400 animate-pulse shrink-0" />
@@ -222,25 +222,23 @@ export const ChemistryTelemetryHud: React.FC<ChemistryTelemetryHudProps> = ({
           <FlaskConical className="w-3.5 h-3.5 text-[#06b6d4] shrink-0" />
         )}
 
-        {showPotLife && (
-          <>
-            <span
-              data-testid="chemistry-pot-life-mobile"
-              className={`font-mono font-extrabold tracking-tight ${
-                isPotLifeCritical
-                  ? 'text-red-400 animate-pulse'
-                  : isPotLifeFrozen
-                    ? 'text-emerald-300'
-                    : 'text-[#f59e0b]'
-              }`}
-            >
-              {potLifeFormatted}
-            </span>
-            <span className="text-slate-500" aria-hidden="true">
-              ·
-            </span>
-          </>
-        )}
+        <span
+          data-testid="chemistry-pot-life-mobile"
+          className={`font-mono font-extrabold tracking-tight ${
+            isPotLifeCritical
+              ? 'text-red-400 animate-pulse'
+              : isPotLifeFrozen
+                ? 'text-emerald-300'
+                : showPotLife
+                  ? 'text-[#f59e0b]'
+                  : 'text-slate-300'
+          }`}
+        >
+          {potLifeFormatted}
+        </span>
+        <span className="text-slate-500" aria-hidden="true">
+          ·
+        </span>
 
         <span
           data-testid="chemistry-smartmix-mobile"
@@ -252,10 +250,10 @@ export const ChemistryTelemetryHud: React.FC<ChemistryTelemetryHudProps> = ({
         </span>
       </div>
 
-      {/* Desktop / Tablet (>= md): telemetria completa e compacta (<= 310px para não cobrir o 3D) */}
+      {/* Desktop (pointer: fine e altura normal): telemetria completa e compacta (<= 310px para não cobrir o 3D) */}
       <div
         data-testid="chemistry-telemetry-desktop"
-        className="hidden md:flex flex-col items-end gap-1 px-2.5 py-1.5 max-w-[310px] text-[11px]"
+        className="hidden [@media(min-width:768px)_and_(min-height:521px)_and_(pointer:fine)]:flex flex-col items-end gap-1 px-2.5 py-1.5 max-w-[310px] text-[11px]"
       >
         <div className="flex items-center justify-end gap-2 whitespace-nowrap tabular-nums">
           {showPotLife && (

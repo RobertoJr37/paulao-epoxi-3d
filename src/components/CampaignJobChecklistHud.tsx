@@ -130,14 +130,14 @@ export const CampaignJobChecklistHud: React.FC<CampaignJobChecklistHudProps> = (
     <div className="fixed top-3 right-3 z-40 flex flex-col items-end gap-1.5 pointer-events-none">
       <aside
         data-testid="campaign-job-checklist-hud"
-        className={`pointer-events-auto text-xs overflow-hidden shadow-[0_16px_40px_rgba(0,0,0,0.65)] border border-slate-700/60 bg-slate-900/92 md:bg-slate-900/80 md:backdrop-blur-xl ${
+        className={`pointer-events-auto text-xs overflow-hidden shadow-[0_16px_40px_rgba(0,0,0,0.65)] border border-slate-700/60 bg-slate-900/92 [@media(min-width:768px)_and_(min-height:521px)_and_(pointer:fine)]:bg-slate-900/80 [@media(min-width:768px)_and_(min-height:521px)_and_(pointer:fine)]:backdrop-blur-xl ${
           collapsed
             ? 'w-auto max-w-[calc(100vw-24px)] rounded-xl'
-            : 'w-[290px] sm:w-[310px] rounded-2xl'
+            : 'w-[290px] sm:w-[310px] [@media(max-height:520px)]:max-h-[calc(100vh-24px)] [@media(max-height:520px)]:overflow-y-auto rounded-2xl'
         }`}
       >
       {collapsed ? (
-        <div className="px-2.5 py-1.5 bg-slate-900/92 md:bg-slate-900/70 md:backdrop-blur-xl flex items-center gap-2">
+        <div className="px-2.5 py-1.5 bg-slate-900/92 [@media(min-width:768px)_and_(min-height:521px)_and_(pointer:fine)]:bg-slate-900/70 [@media(min-width:768px)_and_(min-height:521px)_and_(pointer:fine)]:backdrop-blur-xl flex items-center gap-2">
           <button
             type="button"
             data-testid="hud-open-office-btn"
@@ -177,7 +177,7 @@ export const CampaignJobChecklistHud: React.FC<CampaignJobChecklistHudProps> = (
         </div>
       ) : (
         /* Header compacto expandido */
-        <div className="px-3 py-2.5 bg-slate-900/75 border-b border-slate-700/50 flex items-center gap-2">
+        <div className="px-3 py-2.5 bg-slate-900/92 [@media(min-width:768px)_and_(min-height:521px)_and_(pointer:fine)]:bg-slate-900/75 border-b border-slate-700/50 flex items-center gap-2">
           <button
             type="button"
             data-testid="hud-open-office-btn"

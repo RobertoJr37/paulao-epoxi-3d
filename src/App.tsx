@@ -2484,6 +2484,7 @@ export function App() {
   }, [keyBindings]);
 
   const isTouchSprintActiveRef = useRef<boolean>(false);
+  const [topRightTouchSlotEl, setTopRightTouchSlotEl] = useState<HTMLDivElement | null>(null);
   // #endregion
 
   // #region Free Sim Configurator State
@@ -8612,6 +8613,13 @@ export function App() {
                   )}
 
                   {/* #region Top-Right HUD Controls by Active Game Mode */}
+                  {/* Slot compacto (w-9 h-9) para 1P/3P e Celular no Touch ao lado de Obra / Pausa */}
+                  <div
+                    ref={setTopRightTouchSlotEl}
+                    data-testid="top-right-touch-utilities-slot"
+                    className="flex items-center gap-1.5 empty:hidden"
+                  />
+
                   {/* Modo Campanha: [📱 Celular] + [⏸️ Pausa] limpos */}
                   {appMode === 'campaign' && gameplayViewMode !== 'first_person_application' && (
                     <>
@@ -8619,12 +8627,12 @@ export function App() {
                         type="button"
                         data-testid="phone-guide-toggle-btn"
                         onClick={() => setIsPhoneOpen((prev) => !prev)}
-                        className={`group relative w-9 h-9 rounded-full flex items-center justify-center shadow-lg backdrop-blur-md cursor-pointer transition-all hover:scale-105 border ${
+                        className={`group relative w-9 h-9 rounded-full flex items-center justify-center shadow-lg [@media(min-width:768px)_and_(min-height:521px)_and_(pointer:fine)]:backdrop-blur-md cursor-pointer transition-all hover:scale-105 border ${
                           isPhoneOpen
                             ? 'bg-cyan-500/25 border-cyan-300/80 text-cyan-200'
                             : s3Done
-                              ? 'bg-slate-950/85 hover:bg-slate-900 border-emerald-400/70 text-emerald-300'
-                              : 'bg-slate-950/85 hover:bg-slate-900 border-white/20 hover:border-cyan-400/70 text-slate-200 hover:text-cyan-200'
+                              ? 'bg-slate-900/92 [@media(min-width:768px)_and_(min-height:521px)_and_(pointer:fine)]:bg-slate-950/85 hover:bg-slate-900 border-emerald-400/70 text-emerald-300'
+                              : 'bg-slate-900/92 [@media(min-width:768px)_and_(min-height:521px)_and_(pointer:fine)]:bg-slate-950/85 hover:bg-slate-900 border-white/20 hover:border-cyan-400/70 text-slate-200 hover:text-cyan-200'
                         }`}
                         title="Celular do Paulão: Etapas e Reposição (C / Select)"
                         aria-label="Abrir ou fechar celular do Paulão (C / Select)"
@@ -8643,10 +8651,10 @@ export function App() {
                         type="button"
                         data-testid="hud-audio-mute-toggle-btn"
                         onClick={handleToggleAppAudio}
-                        className={`group relative w-9 h-9 rounded-full flex items-center justify-center shadow-lg backdrop-blur-md cursor-pointer transition-all hover:scale-105 border ${
+                        className={`group relative w-9 h-9 rounded-full flex items-center justify-center shadow-lg [@media(min-width:768px)_and_(min-height:521px)_and_(pointer:fine)]:backdrop-blur-md cursor-pointer transition-all hover:scale-105 border ${
                           isAppAudioMuted
-                            ? 'bg-slate-950/85 hover:bg-slate-900 border-white/20 text-slate-400 hover:text-slate-200'
-                            : 'bg-slate-950/85 hover:bg-slate-900 border-amber-400/70 text-amber-300 shadow-[0_0_12px_rgba(245,158,11,0.25)]'
+                            ? 'bg-slate-900/92 [@media(min-width:768px)_and_(min-height:521px)_and_(pointer:fine)]:bg-slate-950/85 hover:bg-slate-900 border-white/20 text-slate-400 hover:text-slate-200'
+                            : 'bg-slate-900/92 [@media(min-width:768px)_and_(min-height:521px)_and_(pointer:fine)]:bg-slate-950/85 hover:bg-slate-900 border-amber-400/70 text-amber-300 shadow-[0_0_12px_rgba(245,158,11,0.25)]'
                         }`}
                         title={isAppAudioMuted ? 'Ativar Áudio Geral' : 'Silenciar Áudio Geral'}
                         aria-label="Controle de Áudio Geral"
@@ -8665,10 +8673,10 @@ export function App() {
                         type="button"
                         data-testid="campaign-pause-toggle-btn"
                         onClick={() => setIsDropMenuOpen((prev) => !prev)}
-                        className={`group relative w-9 h-9 rounded-full flex items-center justify-center shadow-lg backdrop-blur-md cursor-pointer transition-all hover:scale-105 border ${
+                        className={`group relative w-9 h-9 rounded-full flex items-center justify-center shadow-lg [@media(min-width:768px)_and_(min-height:521px)_and_(pointer:fine)]:backdrop-blur-md cursor-pointer transition-all hover:scale-105 border ${
                           isDropMenuOpen
                             ? 'bg-amber-500/30 border-amber-300 text-amber-200 shadow-[0_0_12px_rgba(245,158,11,0.4)]'
-                            : 'bg-slate-950/85 hover:bg-slate-900 border-white/20 hover:border-amber-400/70 text-slate-200 hover:text-amber-200'
+                            : 'bg-slate-900/92 [@media(min-width:768px)_and_(min-height:521px)_and_(pointer:fine)]:bg-slate-950/85 hover:bg-slate-900 border-white/20 hover:border-amber-400/70 text-slate-200 hover:text-amber-200'
                         }`}
                         title="Pausa da Obra (Esc / Start)"
                         aria-label="Pausa da Obra"
@@ -8681,17 +8689,17 @@ export function App() {
                     </>
                   )}
 
-                  {/* Modo Simulador Livre: [Celular] oculto e [⚙️ Obra / Pausa] compacto unificado com botão de Som */}
+                  {/* Modo Simulador Livre: [Celular] oculto no Desktop e [⚙️ Obra / Pausa] compacto unificado com botão de Som */}
                   {appMode === 'sandbox' && gameplayViewMode !== 'first_person_application' && (
                     <>
                       <button
                         type="button"
                         data-testid="sandbox-hud-audio-mute-toggle-btn"
                         onClick={handleToggleAppAudio}
-                        className={`group relative w-9 h-9 rounded-full flex items-center justify-center shadow-lg backdrop-blur-md cursor-pointer transition-all hover:scale-105 border ${
+                        className={`group relative w-9 h-9 rounded-full flex items-center justify-center shadow-lg [@media(min-width:768px)_and_(min-height:521px)_and_(pointer:fine)]:backdrop-blur-md cursor-pointer transition-all hover:scale-105 border ${
                           isAppAudioMuted
-                            ? 'bg-slate-950/85 hover:bg-slate-900 border-white/20 text-slate-400 hover:text-slate-200'
-                            : 'bg-slate-950/85 hover:bg-slate-900 border-amber-400/70 text-amber-300 shadow-[0_0_12px_rgba(245,158,11,0.25)]'
+                            ? 'bg-slate-900/92 [@media(min-width:768px)_and_(min-height:521px)_and_(pointer:fine)]:bg-slate-950/85 hover:bg-slate-900 border-white/20 text-slate-400 hover:text-slate-200'
+                            : 'bg-slate-900/92 [@media(min-width:768px)_and_(min-height:521px)_and_(pointer:fine)]:bg-slate-950/85 hover:bg-slate-900 border-amber-400/70 text-amber-300 shadow-[0_0_12px_rgba(245,158,11,0.25)]'
                         }`}
                         title={isAppAudioMuted ? 'Ativar Áudio Geral' : 'Silenciar Áudio Geral'}
                         aria-label="Controle de Áudio Geral"
@@ -8710,10 +8718,10 @@ export function App() {
                         type="button"
                         data-testid="sandbox-work-pause-btn"
                         onClick={() => setIsDropMenuOpen((prev) => !prev)}
-                      className={`group relative h-9 px-3 rounded-full flex items-center justify-center gap-1.5 shadow-lg backdrop-blur-md cursor-pointer transition-all hover:scale-105 border ${
+                      className={`group relative h-9 px-3 rounded-full flex items-center justify-center gap-1.5 shadow-lg [@media(min-width:768px)_and_(min-height:521px)_and_(pointer:fine)]:backdrop-blur-md cursor-pointer transition-all hover:scale-105 border ${
                         isDropMenuOpen
                           ? 'bg-amber-500/30 border-amber-300 text-amber-200 shadow-[0_0_12px_rgba(245,158,11,0.4)]'
-                          : 'bg-slate-950/85 hover:bg-slate-900 border-white/20 hover:border-amber-400/70 text-slate-100 hover:text-amber-200'
+                          : 'bg-slate-900/92 [@media(min-width:768px)_and_(min-height:521px)_and_(pointer:fine)]:bg-slate-950/85 hover:bg-slate-900 border-white/20 hover:border-amber-400/70 text-slate-100 hover:text-amber-200'
                       }`}
                       title="⚙️ Obra / Pausa (Configurar Cenário, Controles e Catálogo)"
                       aria-label="Menu de Pausa e Configurações da Obra"
@@ -10154,10 +10162,10 @@ export function App() {
         <div
           data-testid="hybrid-hotbar-container"
           data-stage-group={hotbarStageGroup}
-          className="fixed bottom-[14px] left-1/2 -translate-x-1/2 z-[59] flex items-center justify-center gap-1.5 select-none pointer-events-auto max-w-[calc(100vw-16px)] sm:max-w-[calc(100vw-160px)]"
+          className="fixed bottom-[14px] [@media(max-height:520px)]:bottom-2 left-1/2 -translate-x-1/2 z-[59] flex items-center justify-center gap-1.5 [@media(max-height:520px)]:gap-1 select-none pointer-events-auto max-w-[calc(100vw-16px)] sm:max-w-[calc(100vw-160px)]"
         >
-          {/* Barra compacta contextual de 5 slots (~44px x 44px cada) */}
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-950/90 backdrop-blur-md border border-white/15 shadow-[0_8px_24px_rgba(0,0,0,0.7)]">
+          {/* Barra compacta contextual de 5 slots (~44px no desktop, reduzida em altura curta <=520px, zero blur no mobile/touch) */}
+          <div className="flex items-center gap-1 [@media(max-height:520px)]:gap-0.5 p-1 [@media(max-height:520px)]:p-0.5 rounded-xl bg-slate-900/92 [@media(min-width:768px)_and_(min-height:521px)_and_(pointer:fine)]:bg-slate-950/90 [@media(min-width:768px)_and_(min-height:521px)_and_(pointer:fine)]:backdrop-blur-md border border-white/15 shadow-[0_8px_24px_rgba(0,0,0,0.7)]">
             {contextualHotbarSlots.map((slotDef, slotIdx) => {
               const isSlotLocked = slotIdx >= unlockedSlotsCount;
               const activeEquippedNorm = normalizeBeltToolId(equippedTool);
@@ -10208,7 +10216,7 @@ export function App() {
                 if (iconToolId === 'rolo_primer') {
                   return (
                     <div
-                      className={`w-7 h-7 p-0.5 flex items-center justify-center select-none ${
+                      className={`w-7 h-7 [@media(max-height:520px)]:w-5.5 [@media(max-height:520px)]:h-5.5 p-0.5 flex items-center justify-center select-none ${
                         dimmed ? 'opacity-50' : 'opacity-95'
                       }`}
                     >
@@ -10228,7 +10236,7 @@ export function App() {
                 return (
                   <ToolThumbnail
                     toolId={iconToolId}
-                    className={`w-7 h-7 object-contain ${
+                    className={`w-7 h-7 [@media(max-height:520px)]:w-5.5 [@media(max-height:520px)]:h-5.5 object-contain ${
                       dimmed ? 'opacity-45 grayscale-[30%]' : 'opacity-95'
                     }`}
                   />
@@ -10251,7 +10259,7 @@ export function App() {
                     onClick={() => handleSelectBeltSlot(slotIdx)}
                     title={`🔒 Slot ${slotIdx + 1} Bloqueado (${slotDef.label}) — Evolua o Cinto na Campanha`}
                     aria-label={`Slot ${slotIdx + 1} bloqueado: ${slotDef.label}`}
-                    className="relative w-11 h-11 min-w-[44px] min-h-[44px] rounded-lg border border-dashed border-slate-700/60 bg-slate-900/40 text-slate-500 hover:text-slate-400 hover:border-slate-600 flex flex-col items-center justify-center cursor-pointer transition-colors"
+                    className="relative w-11 h-11 min-w-[44px] min-h-[44px] [@media(max-height:520px)]:w-9 [@media(max-height:520px)]:h-9 [@media(max-height:520px)]:min-w-[36px] [@media(max-height:520px)]:min-h-[36px] rounded-lg border border-dashed border-slate-700/60 bg-slate-900/40 text-slate-500 hover:text-slate-400 hover:border-slate-600 flex flex-col items-center justify-center cursor-pointer transition-colors"
                   >
                     <Lock className="w-3.5 h-3.5 opacity-60" aria-hidden="true" />
                     <span className="text-[8.5px] font-black opacity-50 mt-0.5 leading-none">
@@ -10272,7 +10280,7 @@ export function App() {
                     data-slot-key={slotDef.slotKey}
                     title={`${slotDef.label} — No papelão ✓`}
                     aria-label={`Slot ${slotIdx + 1}: ${slotDef.label}, No papelão ✓`}
-                    className="relative w-11 h-11 min-w-[44px] min-h-[44px] rounded-lg border border-emerald-500/35 bg-slate-900/50 opacity-45 cursor-not-allowed line-through flex items-center justify-center shadow-inner"
+                    className="relative w-11 h-11 min-w-[44px] min-h-[44px] [@media(max-height:520px)]:w-9 [@media(max-height:520px)]:h-9 [@media(max-height:520px)]:min-w-[36px] [@media(max-height:520px)]:min-h-[36px] rounded-lg border border-emerald-500/35 bg-slate-900/50 opacity-45 cursor-not-allowed line-through flex items-center justify-center shadow-inner"
                   >
                     {renderSlotIcon(true)}
                     <span className="absolute top-0.5 left-0.5 px-1 py-0.2 rounded bg-slate-900/90 border border-white/15 text-slate-400 text-[8.5px] font-bold leading-none">
@@ -10296,7 +10304,7 @@ export function App() {
                     onClick={() => handleSelectBeltSlot(slotIdx)}
                     title={`${slotDef.label} (Equipada nas Mãos — Clique ou [${slotIdx + 1}] para guardar)`}
                     aria-label={`Slot ${slotIdx + 1}: ${slotDef.label}, equipada nas mãos`}
-                    className="relative w-11 h-11 min-w-[44px] min-h-[44px] rounded-lg border-2 border-amber-400 bg-amber-950/70 shadow-[0_0_12px_rgba(245,158,11,0.5)] ring-1 ring-amber-400/50 flex items-center justify-center cursor-pointer transition-transform hover:scale-105 active:scale-95"
+                    className="relative w-11 h-11 min-w-[44px] min-h-[44px] [@media(max-height:520px)]:w-9 [@media(max-height:520px)]:h-9 [@media(max-height:520px)]:min-w-[36px] [@media(max-height:520px)]:min-h-[36px] rounded-lg border-2 border-amber-400 bg-amber-950/70 shadow-[0_0_12px_rgba(245,158,11,0.5)] ring-1 ring-amber-400/50 flex items-center justify-center cursor-pointer transition-transform hover:scale-105 active:scale-95"
                   >
                     {renderSlotIcon(false)}
                     <span className="absolute top-0.5 left-0.5 px-1 py-0.2 rounded bg-amber-400 text-slate-950 text-[8.5px] font-black leading-none shadow">
@@ -10331,7 +10339,7 @@ export function App() {
                           : `${slotDef.label} (No Cinto — Clique ou [${slotIdx + 1}] para equipar)`
                     }
                     aria-label={`Slot ${slotIdx + 1}: ${slotDef.label}`}
-                    className={`relative w-11 h-11 min-w-[44px] min-h-[44px] rounded-lg border flex items-center justify-center cursor-pointer transition-all hover:scale-105 active:scale-95 shadow-md ${
+                    className={`relative w-11 h-11 min-w-[44px] min-h-[44px] [@media(max-height:520px)]:w-9 [@media(max-height:520px)]:h-9 [@media(max-height:520px)]:min-w-[36px] [@media(max-height:520px)]:min-h-[36px] rounded-lg border flex items-center justify-center cursor-pointer transition-all hover:scale-105 active:scale-95 shadow-md ${
                       isCarryingHeavyLoad
                         ? 'border-white/10 bg-slate-900/55 opacity-60'
                         : slotDef.actionId === 'clean_solvent'
@@ -10372,7 +10380,7 @@ export function App() {
                         : `${slotDef.label} — Na Lona/Maleta (pegue na obra [E] para colocar no cinto)`
                   }
                   aria-label={`Slot ${slotIdx + 1}: ${slotDef.label}, na lona ou aguardando`}
-                  className={`relative w-11 h-11 min-w-[44px] min-h-[44px] rounded-lg border border-dashed border-white/20 hover:border-amber-400/50 bg-slate-950/50 hover:bg-slate-900/70 flex items-center justify-center cursor-pointer transition-colors ${
+                  className={`relative w-11 h-11 min-w-[44px] min-h-[44px] [@media(max-height:520px)]:w-9 [@media(max-height:520px)]:h-9 [@media(max-height:520px)]:min-w-[36px] [@media(max-height:520px)]:min-h-[36px] rounded-lg border border-dashed border-white/20 hover:border-amber-400/50 bg-slate-950/50 hover:bg-slate-900/70 flex items-center justify-center cursor-pointer transition-colors ${
                     isCarryingHeavyLoad ? 'opacity-50' : ''
                   }`}
                 >
@@ -10400,10 +10408,10 @@ export function App() {
                     : 'Proibido Sapato Prego no Primer — os pinos perfuram a película seladora'
               }
               aria-label="Proibido Sapato Prego no Primer"
-              className={`h-11 px-2 rounded-lg border flex items-center gap-1.5 transition-all duration-200 cursor-pointer shadow-md backdrop-blur-md active:scale-95 text-left ${
+              className={`h-11 [@media(max-height:520px)]:h-9 px-2 rounded-lg border flex items-center gap-1.5 transition-all duration-200 cursor-pointer shadow-md [@media(min-width:768px)_and_(min-height:521px)_and_(pointer:fine)]:backdrop-blur-md active:scale-95 text-left ${
                 isSpikedShoesEquipped
                   ? 'bg-rose-950/95 border-rose-400 text-rose-100 ring-2 ring-rose-500/70 animate-pulse'
-                  : 'bg-rose-950/85 border-rose-500/70 text-rose-100 ring-1 ring-rose-500/35'
+                  : 'bg-rose-950/92 border-rose-500/70 text-rose-100 ring-1 ring-rose-500/35'
               }`}
             >
               <div className="relative w-6 h-6 rounded bg-slate-950/90 border border-rose-400/40 flex items-center justify-center shrink-0">
@@ -10449,12 +10457,12 @@ export function App() {
                   ? 'Sapato Prego calçado nos pés, clique para descalçar'
                   : 'Sapato Prego descalço, clique para calçar'
               }
-              className={`h-11 px-2 rounded-lg border flex items-center gap-1.5 transition-all duration-200 cursor-pointer shadow-md backdrop-blur-md active:scale-95 text-left ${
+              className={`h-11 [@media(max-height:520px)]:h-9 px-2 rounded-lg border flex items-center gap-1.5 transition-all duration-200 cursor-pointer shadow-md [@media(min-width:768px)_and_(min-height:521px)_and_(pointer:fine)]:backdrop-blur-md active:scale-95 text-left ${
                 isSpikedShoesEquipped
-                  ? 'bg-emerald-950/90 border-emerald-400 text-emerald-100 ring-1 ring-emerald-500/40'
+                  ? 'bg-emerald-950/92 border-emerald-400 text-emerald-100 ring-1 ring-emerald-500/40'
                   : isNearFreshResinForSpikedPill
                     ? 'bg-amber-950/95 border-amber-300 text-amber-50 ring-2 ring-amber-400/85 shadow-[0_0_16px_rgba(251,191,36,0.65)] animate-pulse'
-                    : 'bg-amber-950/90 border-amber-400 text-amber-100 ring-1 ring-amber-500/50'
+                    : 'bg-amber-950/92 border-amber-400 text-amber-100 ring-1 ring-amber-500/50'
               }`}
             >
               <div className="w-6 h-6 rounded bg-slate-900/90 border border-white/10 flex items-center justify-center shrink-0">
@@ -10498,6 +10506,17 @@ export function App() {
         isTouchSprintActiveRef={isTouchSprintActiveRef}
         onTogglePhone={handleTogglePhoneFromTouch}
         showToast={showToast}
+        isHoldingItem={Boolean(
+          (equippedTool && equippedTool !== 'none') ||
+            (currentTool && currentTool !== 'none') ||
+            isCarryingHeavyLoad ||
+            toolboxInventorySnapshot.rightItemId !== null ||
+            toolboxInventorySnapshot.leftItemId !== null
+        )}
+        topRightSlotEl={topRightTouchSlotEl}
+        hideTopPhoneButton={
+          appMode === 'campaign' && gameplayViewMode !== 'first_person_application'
+        }
       />
       {/* #endregion */}
 
