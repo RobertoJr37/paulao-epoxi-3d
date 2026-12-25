@@ -8761,7 +8761,7 @@ export function App() {
                   !isPhoneOpen &&
                   !isToolboxInspectOpen &&
                   !prepState.isWorkCompleted && (
-                    <div className="mt-1.5">
+                    <div className="mt-1.5 hidden sm:block">
                       <ChemistryTelemetryHud
                         prepState={prepState}
                         activeSubstrate={activeSubstrate}
