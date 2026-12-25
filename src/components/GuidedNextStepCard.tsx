@@ -26,7 +26,7 @@ export const GuidedNextStepCard: React.FC<GuidedNextStepCardProps> = ({
           data-testid="guided-next-step-toggle"
           onClick={onToggle}
           title="Ativar Guia Próximo Passo e marcadores 3D (tecla H)"
-          className="px-2.5 py-1.5 rounded-xl bg-slate-950/85 hover:bg-slate-900 border border-slate-700/80 text-slate-300 hover:text-cyan-200 text-[11px] font-bold shadow-lg backdrop-blur-md flex items-center gap-1.5 cursor-pointer transition-colors"
+          className="px-3 py-1.5 rounded-xl bg-slate-900/75 hover:bg-slate-800/85 border border-slate-700/60 ring-1 ring-white/5 text-slate-200 hover:text-cyan-200 text-[11px] font-bold shadow-[0_12px_30px_rgba(0,0,0,0.55)] backdrop-blur-xl flex items-center gap-1.5 cursor-pointer transition-all"
         >
           <EyeOff className="w-3.5 h-3.5 text-slate-400" />
           <span>Guia OFF</span>
@@ -41,7 +41,7 @@ export const GuidedNextStepCard: React.FC<GuidedNextStepCardProps> = ({
   return (
     <div
       data-testid="guided-next-step-card"
-      className="fixed top-3 left-14 z-[58] pointer-events-auto select-none w-[292px] max-w-[calc(100vw-110px)] rounded-xl bg-slate-950/88 backdrop-blur-md border border-cyan-400/35 shadow-xl px-3 py-2 text-slate-100 space-y-1"
+      className="fixed top-3 left-14 z-[58] pointer-events-auto select-none w-[300px] max-w-[calc(100vw-110px)] rounded-2xl bg-slate-900/75 backdrop-blur-xl border border-slate-700/60 ring-1 ring-white/5 shadow-[0_16px_44px_rgba(0,0,0,0.65)] px-3.5 py-2.5 text-slate-100 space-y-1.5"
     >
       {/* Linha 1: Etapa atual + Progresso + Toggle Guia ON/OFF [H] */}
       <div className="flex items-center justify-between gap-2">
@@ -66,13 +66,13 @@ export const GuidedNextStepCard: React.FC<GuidedNextStepCardProps> = ({
       {/* Linha 2: Ação exata agora */}
       <p
         data-testid="guided-next-step-action"
-        className="text-[11.5px] font-semibold text-white leading-snug line-clamp-2"
+        className="text-xs font-semibold text-white/95 leading-snug line-clamp-2"
       >
         {step.actionText}
       </p>
 
       {/* Linha 3: Ferramenta recomendada + Comando (Mouse/KB & PS4) */}
-      <div className="flex items-center justify-between gap-2 pt-0.5 border-t border-white/10 text-[10px]">
+      <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-700/50 text-[10.5px]">
         <span
           data-testid="guided-next-step-tool"
           className="flex items-center gap-1 font-bold text-amber-300 truncate min-w-0"
@@ -92,7 +92,7 @@ export const GuidedNextStepCard: React.FC<GuidedNextStepCardProps> = ({
             Caixa [E]
           </button>
         ) : (
-          <span className="shrink-0 font-mono font-bold text-slate-200 bg-slate-800/90 border border-white/10 px-1.5 py-0.5 rounded">
+          <span className="shrink-0 font-mono font-bold text-cyan-200 bg-cyan-500/10 border border-cyan-400/30 px-2 py-0.5 rounded-md">
             {step.commandHint}
           </span>
         )}

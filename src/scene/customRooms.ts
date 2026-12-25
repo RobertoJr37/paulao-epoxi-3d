@@ -2553,6 +2553,7 @@ export function buildDonaMartaRoomShell(): DonaMartaRoomShellResult {
   leaningFrameGroup.name = 'hall_leaning_picture_frame';
   leaningFrameGroup.position.set(1.52, 0, -2.31); // z = -4.31m world
   leaningFrameGroup.rotation.x = -0.13; // inclinado apoiado contra a parede de fundo (-Z)
+  leaningFrameGroup.visible = false;
   hallSolidPropsGroup.add(leaningFrameGroup);
 
   const picW = 0.52;
@@ -2747,11 +2748,15 @@ export function buildDonaMartaRoomShell(): DonaMartaRoomShellResult {
 
   // Painéis laterais pregueados em linho
   const curtainH = WIN_HEIGHT + WIN_SILL_Y - 0.14;
-  const curtainGeo = trackGeo(new THREE.PlaneGeometry(0.38, curtainH, 10, 4));
+  const curtainGeo = trackGeo(new THREE.PlaneGeometry(0.42, curtainH, 18, 8));
   const cPos = curtainGeo.attributes.position;
   for (let i = 0; i < cPos.count; i++) {
     const cx = cPos.getX(i);
-    const pleat = Math.sin(cx * 36) * 0.022;
+    const cy = cPos.getY(i);
+    const tDown = 0.5 - cy / curtainH; // 0 no topo (argolas), 1 na barra
+    const gatherScale = 0.84 + tDown * 0.24; // franzida no varao, solta embaixo
+    cPos.setX(i, cx * gatherScale);
+    const pleat = (Math.sin(cx * 28) * 0.036 + Math.sin(cx * 14) * 0.012) * (0.75 + tDown * 0.35);
     cPos.setZ(i, pleat);
   }
   curtainGeo.computeVertexNormals();
@@ -2759,7 +2764,7 @@ export function buildDonaMartaRoomShell(): DonaMartaRoomShellResult {
   const curtainPivots: THREE.Group[] = [];
   const ringGeo = trackGeo(new THREE.TorusGeometry(0.022, 0.004, 8, 14));
   for (const side of [-1, 1]) {
-    const panelZ = side * (WIN_WIDTH * 0.5 + 0.08);
+    const panelZ = side * (WIN_WIDTH * 0.5 + 0.13);
     const curtainPivot = new THREE.Group();
     curtainPivot.name = side < 0 ? 'linen_curtain_left_pivot' : 'linen_curtain_right_pivot';
     curtainPivot.position.set(0.015, -0.015, panelZ);
@@ -2788,11 +2793,11 @@ export function buildDonaMartaRoomShell(): DonaMartaRoomShellResult {
   // 1. Plano panorâmico externo da rua em x ≈ -6.80 (/images/vista_dona_marta.jpg)
   // Dimensões ampliadas (largura 9.20m ao longo de Z, altura 5.40m) cobrindo o horizonte sem vazar bordas
   const vistaW = 9.20;
-  const vistaH = 5.40;
+  const vistaH = 3.20;
   const vistaGeo = trackGeo(new THREE.PlaneGeometry(vistaW, vistaH));
   const vistaMesh = new THREE.Mesh(vistaGeo, vistaMat);
   vistaMesh.name = 'dona_marta_exterior_vista_2d';
-  vistaMesh.position.set(-6.80, 1.80, WIN_CENTER_Z);
+  vistaMesh.position.set(-6.80, 2.35, WIN_CENTER_Z);
   vistaMesh.rotation.y = Math.PI / 2;
   vistaMesh.castShadow = false;
   vistaMesh.receiveShadow = false;

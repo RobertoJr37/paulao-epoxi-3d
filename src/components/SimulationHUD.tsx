@@ -52,13 +52,13 @@ export const SimulationHUD: React.FC<SimulationHUDProps> = ({
     <div
       role="region"
       aria-label="Simulador de Obra"
-      className="absolute bottom-6 left-1/2 -translate-x-1/2 w-[92%] max-w-3xl z-40 bg-slate-900/95 border-2 border-red-500/80 rounded-2xl p-4 shadow-[0_20px_60px_rgba(0,0,0,0.85),0_0_30px_rgba(239,68,68,0.25)] backdrop-blur-2xl flex flex-col gap-3 select-none animate-in fade-in slide-in-from-bottom-4"
+      className="absolute bottom-6 left-1/2 -translate-x-1/2 w-[92%] max-w-3xl z-40 bg-slate-900/85 border border-slate-700/60 rounded-2xl p-3.5 sm:p-4 shadow-[0_20px_50px_rgba(0,0,0,0.75)] backdrop-blur-xl flex flex-col gap-3 select-none animate-in fade-in slide-in-from-bottom-4"
     >
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <span className="text-xl">🍄🛠️</span>
           <b className="text-sm font-black text-white">
-            Simulação de Obra Real: Mário em Postura Ergonômica de Puxada
+            Simulação de Obra Real: Paulão Epóxi 3D
           </b>
         </div>
         <button
@@ -82,12 +82,12 @@ export const SimulationHUD: React.FC<SimulationHUDProps> = ({
               onClick={() => onSelectStep(s.step)}
               className={`p-2 rounded-xl border text-left flex flex-col gap-0.5 transition-all ${
                 isActive
-                  ? 'bg-red-900/40 border-red-500 shadow-md ring-1 ring-red-400'
+                  ? 'bg-amber-500/15 border-amber-400/80 shadow-[0_0_16px_rgba(245,158,11,0.18)]'
                   : 'bg-white/5 hover:bg-white/10 border-white/10 text-slate-300'
               }`}
             >
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-extrabold text-red-400 uppercase tracking-wider">
+                <span className="text-[10px] font-extrabold text-amber-400 uppercase tracking-wider">
                   Etapa {s.step}
                 </span>
                 {isPassed && <CheckCircle2 className="w-3 h-3 text-emerald-400" />}
@@ -101,7 +101,7 @@ export const SimulationHUD: React.FC<SimulationHUDProps> = ({
       {/* Progress Track */}
       <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
         <div
-          className="h-full bg-gradient-to-r from-red-500 via-amber-400 to-emerald-400 transition-all duration-500"
+          className="h-full bg-gradient-to-r from-cyan-500 via-amber-400 to-emerald-400 transition-all duration-500"
           style={{ width: `${activeStep.progress}%` }}
         />
       </div>
@@ -109,13 +109,13 @@ export const SimulationHUD: React.FC<SimulationHUDProps> = ({
       {/* Footer Info & Action */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
         <div className="text-xs text-slate-300 max-w-xl">
-          <span className="text-red-400 font-bold">Instrução técnica: </span>
+          <span className="text-amber-400 font-bold">Instrução técnica: </span>
           {activeStep.description}
         </div>
 
         <button
           onClick={onExecuteStep}
-          className="flex-shrink-0 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs px-4 py-2.5 rounded-xl shadow-lg shadow-emerald-600/30 flex items-center gap-2 transition-all hover:scale-105 active:scale-95"
+          className="flex-shrink-0 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-extrabold text-xs px-4 py-2.5 rounded-xl shadow-lg shadow-emerald-600/30 flex items-center gap-2 transition-all hover:scale-105 active:scale-95"
         >
           <Play className="w-4 h-4 fill-white" />
           <span>Executar Esta Etapa</span>

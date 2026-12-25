@@ -5809,7 +5809,6 @@ export function App() {
     const statsNow = deriveCampaignStats(campaignCareer);
     setActiveSkinPreset(statsNow.tier.skinPreset);
     engineRef.current?.setSkinPreset(statsNow.tier.skinPreset);
-    syncCampaignEngineConfig(true, campaignCareer.unlockedUpgradeIds);
 
     if (!campaignCareer.prologueSeen) {
       setCampaignPhase('prologue');
@@ -6128,7 +6127,9 @@ export function App() {
       setActiveEnvironment(contract.environmentId);
       setAreaM2(envSpec.areaM2);
       setActiveSubstrate(contract.substrateId);
-      engineRef.current?.setEnvironment(contract.environmentId);
+      syncCampaignEngineConfig(true, campaignCareer.unlockedUpgradeIds);
+      syncCampaignEngineConfig(true, campaignCareer.unlockedUpgradeIds);
+      engineRef.current?.setEnvironment(contract.environmentId, contract.environmentId === 'living_room' ? { customRoomId: 'dona_marta_sala', mode: 'campaign' } : { mode: 'campaign' });
       engineRef.current?.setSubstrate(contract.substrateId);
 
       const contractFinish =
@@ -6139,7 +6140,6 @@ export function App() {
       const statsNow = deriveCampaignStats(campaignCareer);
       setActiveSkinPreset(statsNow.tier.skinPreset);
       engineRef.current?.setSkinPreset(statsNow.tier.skinPreset);
-      syncCampaignEngineConfig(true, campaignCareer.unlockedUpgradeIds);
 
       // #region Dynamic Belt Reset on Campaign Contract Start
       setCurrentTool('none');

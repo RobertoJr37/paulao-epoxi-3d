@@ -284,7 +284,7 @@ export const QuickHotbarHud: React.FC<QuickHotbarHudProps> = React.memo(
             className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 flex flex-wrap items-center justify-center gap-2 select-none pointer-events-auto max-w-[calc(100vw-32px)]"
           >
             {/* Barra compacta de 5 slots */}
-            <div className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-slate-950/90 backdrop-blur-md border border-white/15 shadow-[0_14px_36px_rgba(0,0,0,0.8)]">
+            <div className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-slate-900/75 backdrop-blur-xl border border-slate-700/60 shadow-[0_16px_44px_rgba(0,0,0,0.65)] ring-1 ring-white/5">
               {HOTBAR_SLOT_INDICES.map((slotIdx) => {
                 const isSlotLocked = slotIdx >= unlockedSlotsCount;
                 const toolId = beltSlots[slotIdx];
@@ -301,7 +301,7 @@ export const QuickHotbarHud: React.FC<QuickHotbarHudProps> = React.memo(
                       onClick={() => onSelectBeltSlot(slotIdx)}
                       title="🔒 Slot Bloqueado — Nível 0 ('Bolso de Obra' possui 2 slots)"
                       aria-label={`Slot ${slotIdx + 1} bloqueado`}
-                      className="relative min-w-[48px] min-h-[48px] w-12 h-12 sm:w-14 sm:h-14 rounded-xl border border-dashed border-slate-700/60 bg-slate-900/40 text-slate-500 hover:text-slate-400 hover:border-slate-600 flex flex-col items-center justify-center cursor-pointer transition-colors"
+                      className="relative min-w-[48px] min-h-[48px] w-12 h-12 sm:w-14 sm:h-14 rounded-xl border border-dashed border-slate-700/50 bg-slate-950/35 text-slate-500/80 hover:text-slate-400 hover:border-slate-600 flex flex-col items-center justify-center cursor-pointer transition-colors"
                     >
                       <Lock className="w-4 h-4 opacity-60" aria-hidden="true" />
                       <span className="text-[9px] font-black opacity-50 mt-0.5 leading-none">

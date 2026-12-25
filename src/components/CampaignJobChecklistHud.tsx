@@ -127,14 +127,14 @@ export const CampaignJobChecklistHud: React.FC<CampaignJobChecklistHudProps> = (
   return (
     <aside
       data-testid="campaign-job-checklist-hud"
-      className={`fixed top-3 right-3 z-40 pointer-events-auto text-xs overflow-hidden shadow-2xl border border-slate-700/80 bg-slate-950/92 ${
+      className={`fixed top-3 right-3 z-40 pointer-events-auto text-xs overflow-hidden shadow-[0_16px_40px_rgba(0,0,0,0.65)] border border-slate-700/60 bg-slate-900/80 backdrop-blur-xl ${
         collapsed
           ? 'w-auto max-w-[calc(100vw-24px)] rounded-xl'
           : 'w-[290px] sm:w-[310px] rounded-2xl'
       }`}
     >
       {collapsed ? (
-        <div className="px-2 py-1.5 bg-slate-900/95 flex items-center gap-1.5">
+        <div className="px-2.5 py-1.5 bg-slate-900/70 backdrop-blur-xl flex items-center gap-2">
           <button
             type="button"
             data-testid="hud-open-office-btn"
@@ -158,7 +158,7 @@ export const CampaignJobChecklistHud: React.FC<CampaignJobChecklistHudProps> = (
             title="Expandir checklist da obra"
             aria-label="Expandir checklist da obra"
           >
-            <span className="text-[11px] font-bold text-amber-300 whitespace-nowrap">
+            <span className="text-[11px] font-bold text-amber-400 whitespace-nowrap tracking-wide">
               Obra 0{contract.order}
             </span>
             <span className="text-slate-500">•</span>
@@ -174,7 +174,7 @@ export const CampaignJobChecklistHud: React.FC<CampaignJobChecklistHudProps> = (
         </div>
       ) : (
         /* Header compacto expandido */
-        <div className="px-3 py-2 bg-slate-900/95 border-b border-slate-800 flex items-center gap-2">
+        <div className="px-3 py-2.5 bg-slate-900/75 border-b border-slate-700/50 flex items-center gap-2">
           <button
             type="button"
             data-testid="hud-open-office-btn"

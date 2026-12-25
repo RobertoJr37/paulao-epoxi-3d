@@ -25877,9 +25877,9 @@ void main() {`
         // Fator de corrida atlética dinâmica (0 na caminhada/parado -> 1 no sprint pleno, atenuado sob balde cheio)
         const sprintWeight = runBlend * glbWalkBlend * (1 - 0.65 * heavyEffortBlend) * (1 - procStrafeRatio01);
         const heavyStrideFactor = (1 - 0.28 * heavyEffortBlend) * reverseStrideAmpScale;
-        const walkLegAmp = 0.46 * glbWalkBlend * heavyStrideFactor;
-        const walkKneeAmp = 0.68 * glbWalkBlend * (1 - 0.18 * heavyEffortBlend) * (1 - 0.12 * locomotionReverseWeight);
-        const armAmp = THREE.MathUtils.lerp(0.42, 1.04, runBlend) * glbWalkBlend;
+        const walkLegAmp = 0.58 * glbWalkBlend * heavyStrideFactor;
+        const walkKneeAmp = 0.56 * glbWalkBlend * (1 - 0.18 * heavyEffortBlend) * (1 - 0.12 * locomotionReverseWeight);
+        const armAmp = THREE.MathUtils.lerp(0.54, 1.04, runBlend) * glbWalkBlend;
 
         // Quadril (mixamorig:Hips): impulso elástico sincronizado + balanço vertical sutil no passo lateral
         if (rig.hips) {
